@@ -1,3 +1,5 @@
 portable_sources += files([
-  'alloc_fixed_block.c'
+  'alloc_fixed_block.c',
+  'alloc_fit_first.c'
+  
 ])

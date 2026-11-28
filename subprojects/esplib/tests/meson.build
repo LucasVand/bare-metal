@@ -6,8 +6,9 @@ unity_gen = unity_sub.get_variable('gen_test_runner')
 
 # Map test suite names to their C source files
 tests = {
-  'Heap': {'src': 'heap_test.c', 'suite': 'collections'},
-  'Fixed Block Allocator': {'src': 'fb_test.c', 'suite': 'alloc'}
+  'heap': {'src': 'heap_test.c', 'suite': 'collections'},
+  'fixed-block-allocator': {'src': 'fb_test.c', 'suite': 'alloc'},
+  'fit-first-allocator': {'src': 'ff_test.c', 'suite': 'alloc'}
 }
 
 foreach name, info : tests

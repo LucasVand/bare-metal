@@ -10,18 +10,45 @@ FLASH_OFFSET=0             # C6 ROM loads the image from flash offset 0x0
 GDB_PORT=1234
 EMU_LOG="${BUILD_DIR}/emu.log"
 
-if command -v riscv32-esp-elf-gdb >/dev/null 2>&1; then
-  GDB="riscv32-esp-elf-gdb"
-elif [[ -x "$HOME/.espressif/v6.1/tools/tools/riscv32-esp-elf-gdb/17.1_20260402/riscv32-esp-elf-gdb/bin/riscv32-esp-elf-gdb" ]]; then
-  GDB="$HOME/.espressif/v6.1/tools/tools/riscv32-esp-elf-gdb/17.1_20260402/riscv32-esp-elf-gdb/bin/riscv32-esp-elf-gdb"
-else
-  echo "Error: riscv32-esp-elf-gdb not found." >&2
+# Prefer an explicit debugger via $GDB, otherwise look for the Espressif
+# riscv32 GDB, then whatever gdb is on PATH.
+find_gdb() {
+  if [[ -n "${GDB:-}" ]]; then
+    printf '%s\n' "$GDB"
+    return 0
+  fi
+  if command -v riscv32-esp-elf-gdb >/dev/null 2>&1; then
+    command -v riscv32-esp-elf-gdb
+    return 0
+  fi
+  local candidate
+  for candidate in "$HOME"/.espressif/v*/tools/tools/riscv32-esp-elf-gdb/*/riscv32-esp-elf-gdb/bin/riscv32-esp-elf-gdb; do
+    if [[ -x "$candidate" ]]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+  command -v gdb || true
+}
+
+GDB_BIN="$(find_gdb)"
+if [[ -z "$GDB_BIN" ]]; then
+  echo "Error: no gdb found. Set \$GDB or install the Espressif riscv32 toolchain." >&2
   exit 1
 fi
 
 # 1. Verify build artifacts exist
 if [[ ! -f "$BIN_FILE" || ! -f "$ELF_FILE" ]]; then
     echo "Error: Missing $BIN_FILE or $ELF_FILE. Build your project first."
+    exit 1
+fi
+
+# Make sure the debugger can actually handle riscv32: load the ELF
+# non-interactively and require gdb to report a riscv target.
+GDB_VERSION="$("$GDB_BIN" --version 2>/dev/null | head -1)"
+if ! "$GDB_BIN" -batch -ex "file $ELF_FILE" -ex "show architecture" -ex "quit" 2>&1 | grep -qi "riscv"; then
+    echo "Error: $GDB_BIN ($GDB_VERSION) cannot load $ELF_FILE as riscv32." >&2
+    echo "       Set \$GDB to a riscv32-capable gdb (e.g. riscv32-esp-elf-gdb)." >&2
     exit 1
 fi
 
@@ -57,6 +84,6 @@ trap 'kill "$EMU_PID" 2>/dev/null || true' EXIT
 sleep 0.5
 
 # 4. Launch GDB and connect to esp-emu
-echo "[3/3] Launching riscv32-esp-elf-gdb..."
+echo "[3/3] Launching gdb ($GDB_VERSION)..."
 echo "      (UART output is logged to $EMU_LOG)"
-cgdb -d "$GDB" -- "$ELF_FILE" -ex "target remote :$GDB_PORT"
+"$GDB_BIN" -q "$ELF_FILE" -ex "target remote :$GDB_PORT"

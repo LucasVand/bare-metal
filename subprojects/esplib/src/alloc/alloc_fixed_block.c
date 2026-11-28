@@ -10,7 +10,7 @@ size_t fb_capacity(FixedBlockAllocator *allocator) {
 
 size_t fb_new(FixedBlockAllocator *allocator, void *buf, size_t buf_size,
               size_t block_size) {
-  if (!allocator || !buf || block_size < sizeof(alloc_fb_allocation)) {
+  if (!allocator || !buf || block_size < sizeof(FixedBlockAllocation)) {
     return 0;
   }
   allocator->buf_size = buf_size;
@@ -21,9 +21,9 @@ size_t fb_new(FixedBlockAllocator *allocator, void *buf, size_t buf_size,
 
   uint8_t *byte_buf = buf;
   size_t count = 0;
-  alloc_fb_allocation *a;
+  FixedBlockAllocation *a;
   for (size_t i = 0; i < buf_size; i += block_size) {
-    a = (alloc_fb_allocation *)&byte_buf[i];
+    a = (FixedBlockAllocation *)&byte_buf[i];
 
     a->next = (void *)a + block_size;
     count++;
@@ -37,7 +37,7 @@ void *fb_alloc(FixedBlockAllocator *allocator) {
   if (!allocator || !allocator->free_list) {
     return NULL;
   }
-  alloc_fb_allocation *a = allocator->free_list;
+  FixedBlockAllocation *a = allocator->free_list;
   allocator->free_list = allocator->free_list->next;
   allocator->size += 1;
   return a;
@@ -48,7 +48,7 @@ void fb_free(FixedBlockAllocator *allocator, void *allocation) {
     return;
   }
 
-  alloc_fb_allocation *a = allocation;
+  FixedBlockAllocation *a = allocation;
   a->next = allocator->free_list;
 
   allocator->free_list = a;

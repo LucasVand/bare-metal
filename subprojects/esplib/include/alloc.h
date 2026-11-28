@@ -10,20 +10,38 @@ typedef struct {
     void *next;
     void *buf;
   };
-} alloc_fb_allocation;
+} FixedBlockAllocation;
 
 typedef struct {
-  alloc_fb_allocation *free_list;
+  FixedBlockAllocation *free_list;
   size_t block_size;
   void *buf;
   size_t buf_size;
   size_t size;
 } FixedBlockAllocator;
 
-size_t fb_new(FixedBlockAllocator *allocator, void *buf, size_t buf_size,
-              size_t block_size);
+size_t fb_new(FixedBlockAllocator *allocator, void *backing,
+              size_t backing_size, size_t block_size);
 
 void *fb_alloc(FixedBlockAllocator *allocator);
 void fb_free(FixedBlockAllocator *allocator, void *allocation);
 size_t fb_size(FixedBlockAllocator *allocator);
 size_t fb_capacity(FixedBlockAllocator *allocator);
+
+// Fit first allocator
+
+typedef struct FitFirstAllocation {
+  struct FitFirstAllocation *next;
+  size_t size;
+} FitFirstAllocation;
+
+typedef struct {
+  size_t size;
+  FitFirstAllocation *head;
+  void *backing;
+} FitFirstAllocator;
+
+bool ff_new(FitFirstAllocator *allocator, void *backing, size_t backing_size);
+
+bool ff_free(FitFirstAllocator *allocator, void *ptr);
+void *ff_alloc(FitFirstAllocator *allocator, size_t size);
