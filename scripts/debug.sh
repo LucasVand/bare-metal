@@ -86,4 +86,4 @@ sleep 0.5
 # 4. Launch GDB and connect to esp-emu
 echo "[3/3] Launching gdb ($GDB_VERSION)..."
 echo "      (UART output is logged to $EMU_LOG)"
-"$GDB_BIN" -q "$ELF_FILE" -ex "target remote :$GDB_PORT"
+TERM=xterm-256color "$GDB_BIN" -q "$ELF_FILE" -ex "target remote :$GDB_PORT"

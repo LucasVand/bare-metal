@@ -18,6 +18,7 @@ subdir('src/uart')
 subdir('src/task')
 subdir('src/alloc')
 subdir('src/collections')
+subdir('src/interrupt')
 
 sources += portable_sources
 

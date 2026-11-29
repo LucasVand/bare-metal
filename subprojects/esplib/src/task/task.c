@@ -13,8 +13,8 @@ extern void __bootstrap_task();
 void task_yield(void);
 void end_scheduler(void);
 
-#define TASK_MAX 5
-#define TASK_STACK_SIZE 2048
+extern Task *task_waiting_queue_backing[TASK_MAX];
+extern Heap task_waiting_queue;
 
 Task *task_queue_backing[TASK_MAX];
 Heap task_queue;
@@ -22,7 +22,7 @@ Heap task_queue;
 Task task_allocator_backing[TASK_MAX];
 FixedBlockAllocator task_allocator;
 
-void *task_stack_allocator_backing[TASK_MAX][TASK_STACK_SIZE];
+_Alignas(16) void *task_stack_allocator_backing[TASK_MAX][TASK_STACK_SIZE];
 FixedBlockAllocator task_stack_allocator;
 
 Task *task_current = NULL;
@@ -40,10 +40,25 @@ int task_cmp(const void *a, const void *b) {
   }
   return -1;
 }
+int task_waiting_cmp(const void *a, const void *b) {
+  Task *at = *(Task **)a;
+  Task *bt = *(Task **)b;
+
+  if (at->wake_up > bt->wake_up) {
+    return 1;
+  } else if (at->wake_up == bt->wake_up) {
+    return 0;
+  }
+  return -1;
+}
 void scheduler_allocators_start() {
   printf("Starting scheduler allocators\n");
   heap_new(&task_queue, task_queue_backing, sizeof(task_queue_backing),
            sizeof(Task *), task_cmp);
+
+  heap_new(&task_waiting_queue, task_waiting_queue_backing,
+           sizeof(task_waiting_queue_backing), sizeof(Task *),
+           task_waiting_cmp);
 
   fb_new(&task_allocator, task_allocator_backing,
          sizeof(task_allocator_backing), sizeof(Task));
@@ -76,11 +91,13 @@ void task_stack_setup(Task *task) {
   task->sp = (void *)top;
 }
 
-static void task_queue_push(Task **task) { heap_push(&task_queue, task); }
+void task_queue_push(Task **task) { heap_push(&task_queue, task); }
 
 Task *task_queue_next_ready() {
   Task *out = NULL;
-  heap_pop(&task_queue, &out);
+  if (!heap_pop(&task_queue, &out)) {
+    return NULL;
+  }
 
   while (out != NULL && out->status != READY) {
     if (!heap_pop(&task_queue, &out)) {
@@ -96,13 +113,14 @@ TaskHandle task_create(void (*entry)(void *), void *args, size_t priority) {
   }
 
   Task *t = fb_alloc(&task_allocator);
-  void *stack = fb_alloc(&task_stack_allocator);
+  uint8_t *stack = fb_alloc(&task_stack_allocator);
+
+  t->original_sp = (uint32_t *)stack;
+  t->sp = (uint32_t *)(stack + TASK_STACK_SIZE);
 
   t->entry = entry;
   t->arg = args;
   t->status = READY;
-  t->sp = (void *)&stack[TASK_STACK_SIZE - 1];
-  t->original_sp = t->sp;
   t->priority = priority;
 
   task_stack_setup(t);
@@ -130,7 +148,7 @@ void task_switch(Task *new_task) {
   __context_switch(old_sp, &new_task->sp);
 }
 
-void scheduler_start() {
+void scheduler_entry() {
   printf("Starting scheduler \r\n");
 
   Task *new_task = task_queue_next_ready();
@@ -156,6 +174,11 @@ void task_yield() {
   }
 
   Task *next_task = task_queue_next_ready();
+  while (next_task == NULL && heap_size(&task_waiting_queue) != 0) {
+    asm volatile("fence iorw, iorw\n\twfi" ::: "memory");
+    next_task = task_queue_next_ready();
+  }
+
   if (next_task == NULL) {
     end_scheduler();
   }

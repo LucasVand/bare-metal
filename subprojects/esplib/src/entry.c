@@ -1,6 +1,9 @@
 
+#include "interrupt.h"
+#include "interrupt_int.h"
 #include "stdio.h"
 #include "sys_start.h"
+#include "systimer.h"
 #include "task_int.h"
 #include "timg.h"
 #include <stddef.h>
@@ -11,6 +14,8 @@ void call_start_cpu0(void) {
   printf("Starting system...\n\r");
 
   start_bss();
+  systimer_init();
+  interrupt_start();
 
   rwdt_unlock();
   RTC_WDT->wdtconfig0.bits.en = 0;
@@ -23,13 +28,14 @@ void call_start_cpu0(void) {
   mwdt_conf_update(TIMG0);
   mwdt_lock(TIMG0);
 
-  scheduler_allocators_start();
+  scheduler_start();
+  interrupt_global_enable();
 
   TaskHandle handle = task_create(main, NULL, 0);
   if (handle == NULL) {
     printf("(FATAL) Unable to create main task\r\n");
   } else {
-    scheduler_start();
+    scheduler_entry();
   }
 
   printf("All tasks completed\r\n");

@@ -2,14 +2,19 @@
 #pragma once
 
 #include <stddef.h>
+#include <stdint.h>
 
 typedef void *TaskHandle;
 typedef enum {
   READY = 1,
   CANCELLED = 0,
+  WAITING = 2,
 } task_status_t;
 
 TaskHandle task_create(void (*entry)(void *), void *args, size_t priority);
 void task_cancel(TaskHandle handle);
 
 void task_yield();
+void task_delay(uint64_t ticks);
+void task_delay_ms(uint64_t ms);
+void task_delay_us(uint64_t us);
