@@ -3,8 +3,11 @@
 #include "task.h"
 #include <stdint.h>
 
+TaskHandle main_handle;
+
 void say(void *arg) {
   printf("this is from a task1 (number: %d) \r\n", *(int *)arg);
+  task_cancel(main_handle);
 }
 
 void say2(void *arg) { printf("this is from a task2\r\n"); }
@@ -17,6 +20,7 @@ void main(void *arg) {
   task_create(say, &number, 1);
   task_create(say2, NULL, 100);
 
+  main_handle = task_current_get();
   task_delay_ms(1000);
 
   uint64_t then = systimer_now_ms();

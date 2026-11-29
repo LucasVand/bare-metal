@@ -10,7 +10,7 @@ Task *task_waiting_queue_backing[TASK_MAX];
 Heap task_waiting_queue;
 extern Task *task_current;
 
-void check_systimer_wake_up_time(void) {
+void check_systimer_wake_up_time() {
   Task *next;
 
   if (!heap_peek(&task_waiting_queue, &next)) {
@@ -52,13 +52,17 @@ void task_delay_us(uint64_t us) {
 void task_delay_interrupt() {
   systimer_int_clear(SYSTIMER_INT_TARGET0);
   systimer_int_enable(SYSTIMER_INT_TARGET0);
+}
 
+void task_wake_due() {
   uint64_t now = systimer_now();
   Task *task = NULL;
   while (heap_peek(&task_waiting_queue, &task) && task->wake_up <= now) {
     heap_pop(&task_waiting_queue, &task);
-    task->status = READY;
-    task_queue_push(&task);
+    if (task->status == WAITING) {
+      task->status = READY;
+      task_queue_push(&task);
+    }
   }
   check_systimer_wake_up_time();
 }

@@ -2,8 +2,10 @@
 #include "task.h"
 #include "alloc.h"
 #include "collections.h"
+#include "interrupt.h"
 #include "mem.h"
 #include "stdio.h"
+#include "systimer.h"
 #include "task_int.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -71,6 +73,8 @@ void task_current_status_set(task_status_t status) {
   task_current->status = status;
 }
 task_status_t task_current_status_get() { return task_current->status; }
+
+TaskHandle task_current_get() { return (TaskHandle)task_current; }
 
 void task_stack_setup(Task *task) {
   int ctx_size = 116 / 4;
@@ -166,6 +170,7 @@ void task_free(Task *task) {
 }
 
 void task_yield() {
+
   if (task_current->status == READY) {
     task_queue_push(&task_current);
   }
@@ -173,10 +178,19 @@ void task_yield() {
     task_free(task_current);
   }
 
-  Task *next_task = task_queue_next_ready();
-  while (next_task == NULL && heap_size(&task_waiting_queue) != 0) {
-    asm volatile("fence iorw, iorw\n\twfi" ::: "memory");
+  Task *next_task;
+  for (;;) {
+    bool was_enabled = interrupt_global_save_disable();
+
+    task_wake_due();
     next_task = task_queue_next_ready();
+    if (next_task != NULL || heap_size(&task_waiting_queue) == 0) {
+      interrupt_global_restore(was_enabled);
+      break;
+    }
+    asm volatile("fence iorw, iorw\n\twfi" ::: "memory");
+
+    interrupt_global_restore(was_enabled);
   }
 
   if (next_task == NULL) {

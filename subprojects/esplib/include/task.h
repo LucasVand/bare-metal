@@ -18,3 +18,4 @@ void task_yield();
 void task_delay(uint64_t ticks);
 void task_delay_ms(uint64_t ms);
 void task_delay_us(uint64_t us);
+TaskHandle task_current_get();

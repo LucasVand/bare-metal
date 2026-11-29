@@ -28,5 +28,7 @@ void scheduler_interrupt_start();
 
 void task_delay_interrupt();
 
+void task_wake_due();
+
 void task_switch(Task *task);
 void task_queue_push(Task **task);
