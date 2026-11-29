@@ -7,13 +7,13 @@
 #include <stdint.h>
 
 Task *task_waiting_queue_backing[TASK_MAX];
-Heap task_waiting_queue;
+MinHeap task_waiting_queue;
 extern Task *task_current;
 
 void check_systimer_wake_up_time() {
   Task *next;
 
-  if (!heap_peek(&task_waiting_queue, &next)) {
+  if (!min_heap_peek(&task_waiting_queue, &next)) {
     systimer_target_disable(0);
     return;
   }
@@ -36,7 +36,7 @@ void scheduler_interrupt_start() {
 void task_delay_absolute(uint64_t wake_up) {
   task_current->wake_up = wake_up;
   task_current->status = WAITING;
-  heap_push(&task_waiting_queue, &task_current);
+  min_heap_push(&task_waiting_queue, &task_current);
 
   check_systimer_wake_up_time();
   task_yield();
@@ -57,8 +57,8 @@ void task_delay_interrupt() {
 void task_wake_due() {
   uint64_t now = systimer_now();
   Task *task = NULL;
-  while (heap_peek(&task_waiting_queue, &task) && task->wake_up <= now) {
-    heap_pop(&task_waiting_queue, &task);
+  while (min_heap_peek(&task_waiting_queue, &task) && task->wake_up <= now) {
+    min_heap_pop(&task_waiting_queue, &task);
     if (task->status == WAITING) {
       task->status = READY;
       task_queue_push(&task);

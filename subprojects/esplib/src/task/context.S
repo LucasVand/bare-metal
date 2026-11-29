@@ -1,80 +1,92 @@
 
-#define CTX_SIZE 116
+#define CTX_FRAME_SIZE 128
+#define CTX_REG(offset) (4 + (offset))(sp)
+#define CTX_ENTRY 120
+#define CTX_ARG 124
 
 .global __context_switch
 .align 4
 .section .text
 // void __context_switch(void **old_sp, void **new_sp)
 __context_switch:
-  addi sp, sp, -CTX_SIZE 
+  // The register block starts four bytes into the aligned frame, matching
+  // the initial frame built by task_stack_setup().
+  addi sp, sp, -CTX_FRAME_SIZE
 
-  sw x1, 0(sp)
-  // Not storing sp
-  sw x4, 4(sp)
-  sw x5, 8(sp)
-  sw x6, 12(sp)
-  sw x7, 16(sp)
-  sw x8, 20(sp)
-  sw x9, 24(sp)
-  sw x10, 28(sp)
-  sw x11, 32(sp)
-  sw x12, 36(sp)
-  sw x13, 40(sp)
-  sw x14, 44(sp)
-  sw x15, 48(sp)
-  sw x16, 52(sp)
-  sw x17, 56(sp)
-  sw x18, 60(sp)
-  sw x19, 64(sp)
-  sw x20, 68(sp)
-  sw x21, 72(sp)
-  sw x22, 76(sp)
-  sw x23, 80(sp)
-  sw x24, 84(sp)
-  sw x25, 88(sp)
-  sw x26, 92(sp)
-  sw x27, 96(sp)
-  sw x28, 100(sp)
-  sw x29, 104(sp)
-  sw x30, 108(sp)
-  sw x31, 112(sp)
+  sw x1, CTX_REG(0)
+  sw x4, CTX_REG(4)
+  sw x5, CTX_REG(8)
+  sw x6, CTX_REG(12)
+  sw x7, CTX_REG(16)
+  sw x8, CTX_REG(20)
+  sw x9, CTX_REG(24)
+  sw x10, CTX_REG(28)
+  sw x11, CTX_REG(32)
+  sw x12, CTX_REG(36)
+  sw x13, CTX_REG(40)
+  sw x14, CTX_REG(44)
+  sw x15, CTX_REG(48)
+  sw x16, CTX_REG(52)
+  sw x17, CTX_REG(56)
+  sw x18, CTX_REG(60)
+  sw x19, CTX_REG(64)
+  sw x20, CTX_REG(68)
+  sw x21, CTX_REG(72)
+  sw x22, CTX_REG(76)
+  sw x23, CTX_REG(80)
+  sw x24, CTX_REG(84)
+  sw x25, CTX_REG(88)
+  sw x26, CTX_REG(92)
+  sw x27, CTX_REG(96)
+  sw x28, CTX_REG(100)
+  sw x29, CTX_REG(104)
+  sw x30, CTX_REG(108)
+  sw x31, CTX_REG(112)
   
-  sw sp, 0(a0) # store the current sp at the old_sp location
-  lw sp, 0(a1) # load the new sp from the new_sp location
+  sw sp, 0(a0)
+  lw t0, 0(a1)
+  // A new task's pointer refers to its first saved register. A suspended
+  // task's pointer refers to the aligned frame base.
+  andi sp, t0, -16
+  andi t0, t0, 15
 
-  lw x1, 0(sp)
-  // Not loading sp
-  // not loading gp
-  lw x4, 4(sp)
-  lw x5, 8(sp)
-  lw x6, 12(sp)
-  lw x7, 16(sp)
-  lw x8, 20(sp)
-  lw x9, 24(sp)
-  lw x10, 28(sp)
-  lw x11, 32(sp)
-  lw x12, 36(sp)
-  lw x13, 40(sp)
-  lw x14, 44(sp)
-  lw x15, 48(sp)
-  lw x16, 52(sp)
-  lw x17, 56(sp)
-  lw x18, 60(sp)
-  lw x19, 64(sp)
-  lw x20, 68(sp)
-  lw x21, 72(sp)
-  lw x22, 76(sp)
-  lw x23, 80(sp)
-  lw x24, 84(sp)
-  lw x25, 88(sp)
-  lw x26, 92(sp)
-  lw x27, 96(sp)
-  lw x28, 100(sp)
-  lw x29, 104(sp)
-  lw x30, 108(sp)
-  lw x31, 112(sp)
+  lw x1, CTX_REG(0)
+  lw x4, CTX_REG(4)
+  lw x6, CTX_REG(12)
+  lw x7, CTX_REG(16)
+  lw x8, CTX_REG(20)
+  lw x9, CTX_REG(24)
+  lw x10, CTX_REG(28)
+  lw x11, CTX_REG(32)
+  lw x12, CTX_REG(36)
+  lw x13, CTX_REG(40)
+  lw x14, CTX_REG(44)
+  lw x15, CTX_REG(48)
+  lw x16, CTX_REG(52)
+  lw x17, CTX_REG(56)
+  lw x18, CTX_REG(60)
+  lw x19, CTX_REG(64)
+  lw x20, CTX_REG(68)
+  lw x21, CTX_REG(72)
+  lw x22, CTX_REG(76)
+  lw x23, CTX_REG(80)
+  lw x24, CTX_REG(84)
+  lw x25, CTX_REG(88)
+  lw x26, CTX_REG(92)
+  lw x27, CTX_REG(96)
+  lw x28, CTX_REG(100)
+  lw x29, CTX_REG(104)
+  lw x30, CTX_REG(108)
+  lw x31, CTX_REG(112)
 
-  addi sp, sp, CTX_SIZE
+  bnez t0, .Lbootstrap_frame
+  lw t0, CTX_REG(8)
+  addi sp, sp, CTX_FRAME_SIZE
+  jr ra
+
+.Lbootstrap_frame:
+  // Keep the entry point and argument on the stack until bootstrap reads them.
+  lw t0, CTX_REG(8)
   jr ra
   
 .global __bootstrap_task 
@@ -82,10 +94,10 @@ __context_switch:
 .section .text
 // void __bootstrap_task()
 __bootstrap_task:
-  lw t0, 0(sp)
-  lw a0, 4(sp)
+  lw t0, CTX_ENTRY(sp)
+  lw a0, CTX_ARG(sp)
 
-  addi sp, sp, 8
+  addi sp, sp, CTX_FRAME_SIZE
   // jump unto the task
   jalr ra, t0, 0
   

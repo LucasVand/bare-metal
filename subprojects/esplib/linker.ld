@@ -2,8 +2,8 @@
 ENTRY(call_start_cpu0)
 
 MEMORY {
-  sram_1 (RX) : ORIGIN = 0x40800000, LENGTH = 0x40000
-  sram_2 (RW) : ORIGIN = 0x40840000, LENGTH = 0x30000
+  sram_1 (RX) : ORIGIN = 0x40800000, LENGTH = 0x30000
+  sram_2 (RW) : ORIGIN = 0x40830000, LENGTH = 0x50000
 }
 
 SECTIONS {
@@ -38,5 +38,9 @@ SECTIONS {
   } > sram_2
   __bss_start = __vbss_start; 
   __bss_size = __vbss_end - __vbss_start;
+
+  __heap_start = ALIGN(__vbss_end, 16);
+  __heap_end = 0x4086E610;
+  ASSERT(__heap_start < __heap_end, "No RAM left for heap")
 }
 

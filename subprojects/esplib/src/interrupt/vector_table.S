@@ -16,7 +16,7 @@ __forward_to_rom_exception:
 
 __common_isr:
     /* 1. Allocate stack space & save caller-saved registers + mepc */
-    addi sp, sp, -68
+    addi sp, sp, -80  /* 68 bytes of saved state plus alignment padding */
     sw   ra,  0(sp)
     sw   t0,  4(sp)
     sw   t1,  8(sp)
@@ -61,7 +61,7 @@ __common_isr:
     lw   t4, 52(sp)
     lw   t5, 56(sp)
     lw   t6, 60(sp)
-    addi sp, sp, 68
+    addi sp, sp, 80
 
     /* 4. Return from machine-mode interrupt */
     mret

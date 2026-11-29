@@ -5,7 +5,7 @@ set -euo pipefail
 #
 #   scripts/debug_test.sh                     # list available tests
 #   scripts/debug_test.sh fit-first-allocator # debug a test (stop at main)
-#   scripts/debug_test.sh heap test_heap_push # stop at a specific function
+#   scripts/debug_test.sh min-heap test_min_heap # stop at a specific function
 #
 # Extra arguments after the breakpoint are passed to the program as argv.
 
@@ -25,7 +25,7 @@ fi
 
 # Test names live in subprojects/esplib/tests/meson.build; meson's
 # underscorify() turns "fit-first-allocator" into "fit_first_allocator".
-TESTS=(heap fixed-block-allocator fit-first-allocator)
+TESTS=(min-heap fixed-block-allocator fit-first-allocator)
 
 if [[ $# -eq 0 ]]; then
   echo "Available tests:"

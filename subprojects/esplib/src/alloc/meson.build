@@ -3,3 +3,4 @@ portable_sources += files([
   'alloc_fit_first.c'
   
 ])
+sources += files(['heap.c'])

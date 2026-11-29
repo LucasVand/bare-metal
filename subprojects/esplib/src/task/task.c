@@ -16,10 +16,10 @@ void task_yield(void);
 void end_scheduler(void);
 
 extern Task *task_waiting_queue_backing[TASK_MAX];
-extern Heap task_waiting_queue;
+extern MinHeap task_waiting_queue;
 
 Task *task_queue_backing[TASK_MAX];
-Heap task_queue;
+MinHeap task_queue;
 
 Task task_allocator_backing[TASK_MAX];
 FixedBlockAllocator task_allocator;
@@ -55,12 +55,12 @@ int task_waiting_cmp(const void *a, const void *b) {
 }
 void scheduler_allocators_start() {
   printf("Starting scheduler allocators\n");
-  heap_new(&task_queue, task_queue_backing, sizeof(task_queue_backing),
-           sizeof(Task *), task_cmp);
+  min_heap_new(&task_queue, task_queue_backing, sizeof(task_queue_backing),
+               sizeof(Task *), task_cmp);
 
-  heap_new(&task_waiting_queue, task_waiting_queue_backing,
-           sizeof(task_waiting_queue_backing), sizeof(Task *),
-           task_waiting_cmp);
+  min_heap_new(&task_waiting_queue, task_waiting_queue_backing,
+               sizeof(task_waiting_queue_backing), sizeof(Task *),
+               task_waiting_cmp);
 
   fb_new(&task_allocator, task_allocator_backing,
          sizeof(task_allocator_backing), sizeof(Task));
@@ -95,16 +95,16 @@ void task_stack_setup(Task *task) {
   task->sp = (void *)top;
 }
 
-void task_queue_push(Task **task) { heap_push(&task_queue, task); }
+void task_queue_push(Task **task) { min_heap_push(&task_queue, task); }
 
 Task *task_queue_next_ready() {
   Task *out = NULL;
-  if (!heap_pop(&task_queue, &out)) {
+  if (!min_heap_pop(&task_queue, &out)) {
     return NULL;
   }
 
   while (out != NULL && out->status != READY) {
-    if (!heap_pop(&task_queue, &out)) {
+    if (!min_heap_pop(&task_queue, &out)) {
       return NULL;
     }
   }
@@ -184,7 +184,7 @@ void task_yield() {
 
     task_wake_due();
     next_task = task_queue_next_ready();
-    if (next_task != NULL || heap_size(&task_waiting_queue) == 0) {
+    if (next_task != NULL || min_heap_size(&task_waiting_queue) == 0) {
       interrupt_global_restore(was_enabled);
       break;
     }

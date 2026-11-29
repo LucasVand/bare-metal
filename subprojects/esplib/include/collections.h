@@ -2,7 +2,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-// Heap
+// Binary heap whose root is the minimum under cmp.
 typedef struct {
   void *backing;
   size_t backing_size;
@@ -12,19 +12,19 @@ typedef struct {
   size_t size;
 
   int (*cmp)(const void *, const void *);
-} Heap;
+} MinHeap;
 
-void heap_new(Heap *heap, void *backing, size_t backing_size,
-              size_t element_size, int (*cmp)(const void *, const void *));
-size_t heap_size(const Heap *heap);
-size_t heap_element_size(const Heap *heap);
-size_t heap_capacity(const Heap *heap);
+void min_heap_new(MinHeap *heap, void *backing, size_t backing_size,
+                  size_t element_size, int (*cmp)(const void *, const void *));
+size_t min_heap_size(const MinHeap *heap);
+size_t min_heap_element_size(const MinHeap *heap);
+size_t min_heap_capacity(const MinHeap *heap);
 
-bool heap_push(Heap *heap, const void *element);
+bool min_heap_push(MinHeap *heap, const void *element);
 
-bool heap_pop(Heap *heap, void *out);
+bool min_heap_pop(MinHeap *heap, void *out);
 
-bool heap_peek(const Heap *heap, void *out);
+bool min_heap_peek(const MinHeap *heap, void *out);
 
 // Queue
 typedef struct {

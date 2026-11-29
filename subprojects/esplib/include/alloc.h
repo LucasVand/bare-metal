@@ -45,3 +45,10 @@ bool ff_new(FitFirstAllocator *allocator, void *backing, size_t backing_size);
 
 bool ff_free(FitFirstAllocator *allocator, void *ptr);
 void *ff_alloc(FitFirstAllocator *allocator, size_t size);
+
+// Global heap
+void heap_start();
+
+void *heap_alloc(size_t size);
+
+bool heap_free(void *ptr);

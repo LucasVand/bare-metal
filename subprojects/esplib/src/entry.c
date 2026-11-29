@@ -1,4 +1,5 @@
 
+#include "alloc.h"
 #include "interrupt.h"
 #include "interrupt_int.h"
 #include "stdio.h"
@@ -16,6 +17,7 @@ void call_start_cpu0(void) {
   start_bss();
   systimer_init();
   interrupt_start();
+  heap_start();
 
   rwdt_unlock();
   RTC_WDT->wdtconfig0.bits.en = 0;

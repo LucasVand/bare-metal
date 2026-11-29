@@ -1,6 +1,6 @@
 
 portable_sources += files([
-  'heap.c',
+  'min_heap.c',
   'queue.c'
 
 ])
