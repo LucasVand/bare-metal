@@ -25,7 +25,7 @@ fi
 
 # Test names live in subprojects/esplib/tests/meson.build; meson's
 # underscorify() turns "fit-first-allocator" into "fit_first_allocator".
-TESTS=(min-heap fixed-block-allocator fit-first-allocator)
+TESTS=(mem min-heap vector fixed-block-allocator fit-first-allocator)
 
 if [[ $# -eq 0 ]]; then
   echo "Available tests:"

@@ -15,3 +15,16 @@ void heap_start() {
 void *heap_alloc(size_t size) { return ff_alloc(&heap, size); }
 
 bool heap_free(void *ptr) { return ff_free(&heap, ptr); }
+
+static void *heap_alloc_caster(void *heap, size_t size) {
+  return ff_alloc(heap, size);
+}
+static bool heap_free_caster(void *heap, void *ptr) {
+  return ff_free(heap, ptr);
+}
+
+const Allocator HEAP_ALLOCATOR = {
+    .ctx = &heap,
+    .alloc = heap_alloc_caster,
+    .free = heap_free_caster,
+};

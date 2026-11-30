@@ -1,9 +1,34 @@
 #pragma once
 
-// Fixed size block allocator
-
 #include <stdbool.h>
 #include <stddef.h>
+
+// Allocator abstraction
+typedef struct {
+  void *ctx;
+
+  void *(*alloc)(void *ctx, size_t size);
+  bool (*free)(void *ctx, void *ptr);
+} Allocator;
+
+extern const Allocator HEAP_ALLOCATOR;
+
+#define DEFINE_TO_ALLOCATOR(Name, Type, Alloc, Free)                           \
+  static inline void *Name##_alloc_wrapper(void *ctx, size_t size) {           \
+    return Alloc((Type *)ctx, size);                                           \
+  }                                                                            \
+                                                                               \
+  static inline bool Name##_free_wrapper(void *ctx, void *ptr) {               \
+    return Free((Type *)ctx, ptr);                                             \
+  }                                                                            \
+                                                                               \
+  Allocator Name##_to_allocator(Type *ctx) {                                   \
+    return (Allocator){.ctx = ctx,                                             \
+                       .alloc = Name##_alloc_wrapper,                          \
+                       .free = Name##_free_wrapper};                           \
+  }
+
+// Fixed size block allocator
 
 typedef struct {
   union {
@@ -24,9 +49,10 @@ size_t fb_new(FixedBlockAllocator *allocator, void *backing,
               size_t backing_size, size_t block_size);
 
 void *fb_alloc(FixedBlockAllocator *allocator);
-void fb_free(FixedBlockAllocator *allocator, void *allocation);
+bool fb_free(FixedBlockAllocator *allocator, void *allocation);
 size_t fb_size(FixedBlockAllocator *allocator);
 size_t fb_capacity(FixedBlockAllocator *allocator);
+Allocator fb_to_allocator(FixedBlockAllocator *allocator);
 
 // Fit first allocator
 
@@ -45,6 +71,7 @@ bool ff_new(FitFirstAllocator *allocator, void *backing, size_t backing_size);
 
 bool ff_free(FitFirstAllocator *allocator, void *ptr);
 void *ff_alloc(FitFirstAllocator *allocator, size_t size);
+Allocator ff_to_allocator(FitFirstAllocator *allocator);
 
 // Global heap
 void heap_start();

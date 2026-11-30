@@ -8,6 +8,8 @@ private_inc = include_directories('src/include')
 
 portable_sources = [
 ]
+test_helpers = []
+subdir('tests/helpers')
 
 sources = [
   'src/entry.c',
@@ -32,7 +34,7 @@ esplib = static_library('esplib',
 )
 
 esplib_native = static_library('esplib_native',
-  portable_sources,
+  portable_sources + test_helpers,
   include_directories: [esplib_inc, private_inc],
   implicit_include_directories: false,
   c_args: lib_c_args,

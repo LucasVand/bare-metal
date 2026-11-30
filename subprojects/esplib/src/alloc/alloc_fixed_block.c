@@ -43,9 +43,9 @@ void *fb_alloc(FixedBlockAllocator *allocator) {
   return a;
 }
 
-void fb_free(FixedBlockAllocator *allocator, void *allocation) {
+bool fb_free(FixedBlockAllocator *allocator, void *allocation) {
   if (!allocator || !allocation) {
-    return;
+    return false;
   }
 
   FixedBlockAllocation *a = allocation;
@@ -53,4 +53,10 @@ void fb_free(FixedBlockAllocator *allocator, void *allocation) {
 
   allocator->free_list = a;
   allocator->size -= 1;
+  return true;
 }
+void *fb_alloc_wrapper_helper(FixedBlockAllocator *allocator, size_t __size) {
+  return fb_alloc(allocator);
+}
+
+DEFINE_TO_ALLOCATOR(fb, FixedBlockAllocator, fb_alloc_wrapper_helper, fb_free)

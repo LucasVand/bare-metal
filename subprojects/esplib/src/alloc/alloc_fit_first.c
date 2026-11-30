@@ -165,3 +165,4 @@ bool ff_free(FitFirstAllocator *allocator, void *ptr) {
 
   return true;
 }
+DEFINE_TO_ALLOCATOR(ff, FitFirstAllocator, ff_alloc, ff_free)

@@ -1,5 +1,6 @@
 
 #include "mem.h"
+#include <stdint.h>
 
 void *memmove(void *dest, const void *src, size_t count) {
   unsigned char *d = dest;
@@ -7,7 +8,7 @@ void *memmove(void *dest, const void *src, size_t count) {
   if (d == s || count == 0) {
     return dest;
   }
-  if (d < s) {
+  if ((uintptr_t)d < (uintptr_t)s) {
     for (size_t i = 0; i < count; i++) {
       d[i] = s[i];
     }

@@ -1,4 +1,5 @@
 
+#include "alloc.h"
 #include <stdbool.h>
 #include <stddef.h>
 
@@ -44,3 +45,38 @@ size_t queue_capacity(Queue *queue);
 bool queue_push(Queue *queue, void *element);
 
 bool queue_pop(Queue *queue, void *out);
+
+// Vector
+
+typedef struct {
+  void *backing;
+  size_t backing_size;
+
+  size_t element_size;
+  size_t size;
+
+  const Allocator *a;
+} Vector;
+
+void vector_new(Vector *v, void *backing, size_t backing_size,
+                size_t element_size);
+void vector_new_dynamic(Vector *v, size_t element_size);
+void vector_new_dynamic_allocator(Vector *v, size_t element_size,
+                                  const Allocator *a);
+
+bool vector_push(Vector *v, const void *e);
+bool vector_pop(Vector *v, void *out);
+bool vector_insert(Vector *v, size_t idx, const void *e);
+bool vector_remove(Vector *v, size_t idx, void *out);
+
+void vector_clear(Vector *v);
+void vector_reserve(Vector *v, size_t elements);
+
+void vector_destroy(Vector *v);
+
+size_t vector_capacity(const Vector *v);
+size_t vector_size(const Vector *v);
+bool vector_empty(const Vector *v);
+bool vector_full(const Vector *v);
+
+void *vector_index(const Vector *v, size_t idx);
