@@ -8,7 +8,7 @@ static bool vector_grow(Vector *v, size_t new_capacity) {
   if (new_capacity == 0) {
     new_capacity = 2;
   }
-  size_t new_size = new_capacity * 2 * v->element_size;
+  size_t new_size = new_capacity * v->element_size;
   void *new_allocation = v->a->alloc(v->a->ctx, new_size);
   if (new_allocation == NULL) {
     return false;

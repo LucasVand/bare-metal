@@ -9,14 +9,25 @@ typedef struct {
   size_t backing_size;
 
   size_t element_size;
-  size_t capacity;
   size_t size;
 
   int (*cmp)(const void *, const void *);
+
+  const Allocator *a;
 } MinHeap;
 
 void min_heap_new(MinHeap *heap, void *backing, size_t backing_size,
                   size_t element_size, int (*cmp)(const void *, const void *));
+void min_heap_new_dynamic(MinHeap *heap, size_t element_size,
+                          int (*cmp)(const void *, const void *));
+void min_heap_new_dynamic_allocator(MinHeap *heap, size_t element_size,
+                                    int (*cmp)(const void *, const void *),
+                                    const Allocator *a);
+
+bool min_heap_reserve(MinHeap *heap, size_t capacity);
+
+void min_heap_destroy(MinHeap *heap);
+
 size_t min_heap_size(const MinHeap *heap);
 size_t min_heap_element_size(const MinHeap *heap);
 size_t min_heap_capacity(const MinHeap *heap);
