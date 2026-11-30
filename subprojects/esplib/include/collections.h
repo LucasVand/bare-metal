@@ -46,10 +46,18 @@ typedef struct {
   size_t size;
   size_t head;
   size_t tail;
+  const Allocator *a;
 } Queue;
 
 bool queue_new(Queue *queue, void *backing, size_t backing_size,
                size_t element_size);
+bool queue_new_dynamic(Queue *queue, size_t element_size);
+bool queue_new_dynamic_allocator(Queue *queue, size_t element_size,
+                                 const Allocator *a);
+
+bool queue_reserve(Queue *queue, size_t capacity);
+void queue_destroy(Queue *queue);
+
 size_t queue_size(Queue *queue);
 size_t queue_capacity(Queue *queue);
 

@@ -3,12 +3,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
-inline static bool can_fit_exact(FitFirstAllocation *allocation, size_t size) {
+inline static bool can_fit_exact(FitFirstAllocation *allocation, size_t size,
+                                 size_t padding) {
   return allocation->size >= size &&
-         (allocation->size - size) <= sizeof(FitFirstAllocation);
+         allocation->size - size <= sizeof(FitFirstAllocation) + padding;
 }
-inline static bool can_fit(FitFirstAllocation *allocation, size_t size) {
-  return allocation->size > size + sizeof(FitFirstAllocation);
+inline static bool can_fit(FitFirstAllocation *allocation, size_t size,
+                           size_t padding) {
+  return allocation->size >= size &&
+         allocation->size - size > sizeof(FitFirstAllocation) + padding;
 }
 inline static size_t split_allocation_size(FitFirstAllocation *allocation,
                                            size_t size) {
@@ -97,15 +100,18 @@ void *ff_alloc(FitFirstAllocator *allocator, size_t size) {
     return NULL;
   }
 
+  // A split places the next block's header after the allocated bytes.
+  size_t alignment = _Alignof(FitFirstAllocation);
+  size_t padding = (alignment - size % alignment) % alignment;
   FitFirstAllocation *cur = allocator->head;
-  if (can_fit_exact(cur, size)) {
+  if (can_fit_exact(cur, size, padding)) {
     allocator->head = cur->next;
     cur->next = NULL;
     return allocation_data(cur);
   }
 
-  if (can_fit(cur, size)) {
-    FitFirstAllocation *new_alloc = split_allocation(cur, NULL, size);
+  if (can_fit(cur, size, padding)) {
+    FitFirstAllocation *new_alloc = split_allocation(cur, NULL, size + padding);
     allocator->head = new_alloc;
     cur->next = NULL;
     return allocation_data(cur);
@@ -114,13 +120,13 @@ void *ff_alloc(FitFirstAllocator *allocator, size_t size) {
   FitFirstAllocation *prev = cur;
   cur = cur->next;
   while (cur != NULL) {
-    if (can_fit_exact(cur, size)) {
+    if (can_fit_exact(cur, size, padding)) {
       prev->next = cur->next;
       cur->next = NULL;
       return allocation_data(cur);
     }
-    if (can_fit(cur, size)) {
-      split_allocation(cur, prev, size);
+    if (can_fit(cur, size, padding)) {
+      split_allocation(cur, prev, size + padding);
       cur->next = NULL;
       return allocation_data(cur);
     }
