@@ -3,15 +3,22 @@
 #include <stddef.h>
 #include <stdint.h>
 
-inline static bool can_fit_exact(FitFirstAllocation *allocation, size_t size,
-                                 size_t padding) {
-  return allocation->size >= size &&
-         allocation->size - size <= sizeof(FitFirstAllocation) + padding;
+enum { FIT_FIRST_ALIGNMENT = _Alignof(FitFirstAllocation) };
+
+inline static size_t allocation_padding(size_t size) {
+  return (FIT_FIRST_ALIGNMENT - size % FIT_FIRST_ALIGNMENT) %
+         FIT_FIRST_ALIGNMENT;
 }
-inline static bool can_fit(FitFirstAllocation *allocation, size_t size,
-                           size_t padding) {
+
+inline static bool can_fit_exact(FitFirstAllocation *allocation, size_t size) {
   return allocation->size >= size &&
-         allocation->size - size > sizeof(FitFirstAllocation) + padding;
+         allocation->size - size <=
+             sizeof(FitFirstAllocation) + allocation_padding(size);
+}
+inline static bool can_fit(FitFirstAllocation *allocation, size_t size) {
+  return allocation->size >= size &&
+         allocation->size - size >
+             sizeof(FitFirstAllocation) + allocation_padding(size);
 }
 inline static size_t split_allocation_size(FitFirstAllocation *allocation,
                                            size_t size) {
@@ -58,11 +65,12 @@ static void insert_merge_allocation(FitFirstAllocation *allocation,
 static FitFirstAllocation *split_allocation(FitFirstAllocation *allocation,
                                             FitFirstAllocation *prev,
                                             size_t size) {
-  FitFirstAllocation *new_alloc = allocation_data(allocation) + size;
+  size_t aligned_size = size + allocation_padding(size);
+  FitFirstAllocation *new_alloc = allocation_data(allocation) + aligned_size;
 
-  new_alloc->size = split_allocation_size(allocation, size);
+  new_alloc->size = split_allocation_size(allocation, aligned_size);
 
-  allocation->size = size;
+  allocation->size = aligned_size;
 
   FitFirstAllocation *next = allocation->next;
 
@@ -100,18 +108,15 @@ void *ff_alloc(FitFirstAllocator *allocator, size_t size) {
     return NULL;
   }
 
-  // A split places the next block's header after the allocated bytes.
-  size_t alignment = _Alignof(FitFirstAllocation);
-  size_t padding = (alignment - size % alignment) % alignment;
   FitFirstAllocation *cur = allocator->head;
-  if (can_fit_exact(cur, size, padding)) {
+  if (can_fit_exact(cur, size)) {
     allocator->head = cur->next;
     cur->next = NULL;
     return allocation_data(cur);
   }
 
-  if (can_fit(cur, size, padding)) {
-    FitFirstAllocation *new_alloc = split_allocation(cur, NULL, size + padding);
+  if (can_fit(cur, size)) {
+    FitFirstAllocation *new_alloc = split_allocation(cur, NULL, size);
     allocator->head = new_alloc;
     cur->next = NULL;
     return allocation_data(cur);
@@ -120,13 +125,13 @@ void *ff_alloc(FitFirstAllocator *allocator, size_t size) {
   FitFirstAllocation *prev = cur;
   cur = cur->next;
   while (cur != NULL) {
-    if (can_fit_exact(cur, size, padding)) {
+    if (can_fit_exact(cur, size)) {
       prev->next = cur->next;
       cur->next = NULL;
       return allocation_data(cur);
     }
-    if (can_fit(cur, size, padding)) {
-      split_allocation(cur, prev, size + padding);
+    if (can_fit(cur, size)) {
+      split_allocation(cur, prev, size);
       cur->next = NULL;
       return allocation_data(cur);
     }

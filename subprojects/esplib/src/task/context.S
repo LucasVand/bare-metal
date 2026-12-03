@@ -1,16 +1,13 @@
 
 #define CTX_FRAME_SIZE 128
 #define CTX_REG(offset) (4 + (offset))(sp)
-#define CTX_ENTRY 120
-#define CTX_ARG 124
 
 .global __context_switch
 .align 4
 .section .text
 // void __context_switch(void **old_sp, void **new_sp)
 __context_switch:
-  // The register block starts four bytes into the aligned frame, matching
-  // the initial frame built by task_stack_setup().
+  // The register block starts four bytes into the aligned frame.
   addi sp, sp, -CTX_FRAME_SIZE
 
   sw x1, CTX_REG(0)
@@ -92,14 +89,9 @@ __context_switch:
 .global __bootstrap_task 
 .align 4
 .section .text
-// void __bootstrap_task()
+// void __bootstrap_task(void *arg, void (*entry)(void *))
 __bootstrap_task:
-  lw t0, CTX_ENTRY(sp)
-  lw a0, CTX_ARG(sp)
-
-  addi sp, sp, CTX_FRAME_SIZE
-  // jump unto the task
-  jalr ra, t0, 0
+  jalr ra, a1, 0
   
   // set the current status to cancelled
   li a0, 0

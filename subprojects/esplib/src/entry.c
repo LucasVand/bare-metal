@@ -39,6 +39,7 @@ void call_start_cpu0(void) {
   } else {
     scheduler_entry();
   }
+  scheduler_allocators_destory();
 
   printf("All tasks completed\r\n");
   while (1) {

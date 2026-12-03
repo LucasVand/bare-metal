@@ -18,11 +18,18 @@ typedef struct {
   uint64_t wake_up;
 } Task;
 
+enum {
+  TASK_WAKEUP_INTERRUPT_LINE = 1,
+  TASK_PREEMPTIVE_TIME_SLICE_DURATION_MS = 10
+};
+
 /// Starts the scheduler, will exit after all tasks are completed
 void scheduler_entry();
 
 /// Initalizes the required allocators to enable task creation
 void scheduler_allocators_start();
+void scheduler_allocators_destory();
+
 void scheduler_start();
 void scheduler_interrupt_start();
 
@@ -30,5 +37,6 @@ void task_delay_interrupt();
 
 void task_wake_due();
 
-void task_switch(Task *task);
 void task_queue_push(Task **task);
+Task *task_queue_next_ready();
+void task_free(Task *task);

@@ -7,7 +7,10 @@
 extern uint32_t __vector_table;
 uint32_t rom_exception_entry = 0;
 
-void common_c_int_handler(uint32_t cause) {
+void common_c_int_handler(uint32_t cause, bool is_synchronous) {
+  if (is_synchronous) {
+    return;
+  }
   if (cause == 1) {
     task_delay_interrupt();
   }

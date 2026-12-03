@@ -1,13 +1,5 @@
 IDF_TOOLS=~/.espressif/v6.1/tools
 
-# Drop any xtensa toolchain dirs inherited from the environment, so sourcing
-# this script always leaves a riscv32-only ESP toolchain on PATH.
-_clean_path="$(printf '%s' "$PATH" | tr ':' '\n' | { grep -v xtensa || true; } | paste -sd: -)"
-if [ -n "$_clean_path" ]; then
-  PATH="$_clean_path"
-  export PATH
-fi
-unset _clean_path
 
 export ESP_IDF_VERSION=6.1.0
 export IDF_TOOLS_PATH=$IDF_TOOLS
