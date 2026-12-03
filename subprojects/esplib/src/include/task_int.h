@@ -16,6 +16,7 @@ typedef struct {
   uint32_t *original_sp;
   size_t priority;
   uint64_t wake_up;
+  uint64_t ready_order;
 } Task;
 
 enum {

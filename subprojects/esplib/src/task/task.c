@@ -34,10 +34,14 @@ int task_cmp(const void *a, const void *b) {
   if (at->priority < bt->priority) {
     return 1;
   } else if (at->priority == bt->priority) {
-    return 0;
+    if (at->ready_order < bt->ready_order) {
+      return 1;
+    }
+    return -1;
   }
   return -1;
 }
+
 int task_waiting_cmp(const void *a, const void *b) {
   Task *at = *(Task **)a;
   Task *bt = *(Task **)b;
@@ -97,7 +101,13 @@ void task_stack_setup(Task *task) {
   task->sp = frame;
 }
 
-void task_queue_push(Task **task) { min_heap_push(&task_queue, task); }
+void task_queue_push(Task **task) {
+  static uint64_t next_ready_order = 0;
+
+  (*task)->ready_order = next_ready_order;
+  next_ready_order += 1;
+  min_heap_push(&task_queue, task);
+}
 
 Task *task_queue_next_ready() {
   Task *out = NULL;

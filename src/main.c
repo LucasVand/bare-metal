@@ -9,14 +9,14 @@ void say(void *arg) {
   uint64_t now = systimer_now_ms();
   printf("say now %llu\r\n", now);
   printf("this is from a task1 (number: %d) \r\n", *(int *)arg);
-  task_delay_ms(2000);
-  task_cancel(main_handle);
 }
 
 void say2(void *arg) {
   uint64_t now = systimer_now_ms();
   printf("say2 now %llu\r\n", now);
   printf("this is from a task2\r\n");
+  while (1) {
+  }
 }
 
 int number = 10;
