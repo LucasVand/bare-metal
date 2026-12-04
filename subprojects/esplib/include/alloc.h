@@ -73,6 +73,27 @@ bool ff_free(FitFirstAllocator *allocator, void *ptr);
 void *ff_alloc(FitFirstAllocator *allocator, size_t size);
 Allocator ff_to_allocator(FitFirstAllocator *allocator);
 
+// Fixed-capacity arena. Reset invalidates every allocation in the arena.
+typedef struct {
+  unsigned char *backing;
+  size_t capacity;
+  size_t used;
+  void *allocation;
+  const Allocator *allocator;
+} ArenaAllocator;
+
+bool arena_new(ArenaAllocator *arena, void *backing, size_t backing_size);
+
+bool arena_new_dynamic(ArenaAllocator *arena, size_t capacity);
+bool arena_new_dynamic_allocator(ArenaAllocator *arena, size_t capacity,
+                                 const Allocator *allocator);
+
+void *arena_alloc(ArenaAllocator *arena, size_t size);
+void arena_reset(ArenaAllocator *arena);
+bool arena_destroy(ArenaAllocator *arena);
+
+Allocator arena_to_allocator(ArenaAllocator *arena);
+
 // Global heap
 void heap_start();
 

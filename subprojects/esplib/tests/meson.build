@@ -11,7 +11,8 @@ tests = {
   'queue': {'src': 'queue_test.c', 'suite': 'collections'},
   'vector': {'src': 'vector_test.c', 'suite': 'collections'},
   'fixed-block-allocator': {'src': 'fb_test.c', 'suite': 'alloc'},
-  'fit-first-allocator': {'src': 'ff_test.c', 'suite': 'alloc'}
+  'fit-first-allocator': {'src': 'ff_test.c', 'suite': 'alloc'},
+  'arena-allocator': {'src': 'arena_test.c', 'suite': 'alloc'}
 }
 
 foreach name, info : tests
