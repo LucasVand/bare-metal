@@ -16,9 +16,8 @@ void spinlock_lock(SpinLock *lock);
 bool spinlock_try_lock(SpinLock *lock);
 void spinlock_unlock(SpinLock *lock);
 
-// Semaphore
+// Single-core semaphore protected by interrupt masking.
 typedef struct {
-  SpinLock lock;
   uint32_t counter;
   uint32_t max;
   DoubleLinkedListNode waiting_queue;

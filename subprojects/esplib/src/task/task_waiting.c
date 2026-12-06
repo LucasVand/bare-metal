@@ -1,7 +1,6 @@
 
 #include "collections.h"
 #include "interrupt.h"
-#include "sync.h"
 #include "systimer.h"
 #include "task.h"
 #include "task_int.h"
@@ -11,8 +10,6 @@ DoubleLinkedListNode task_waiting_queue_head = {
     .next = &task_waiting_queue_head,
     .prev = &task_waiting_queue_head,
 };
-static SpinLock task_waiting_queue_lock;
-
 uint64_t task_next_time_slice_end;
 
 size_t task_int_waiting_queue_size() {
@@ -55,7 +52,6 @@ void check_systimer_wake_up_time() {
 void task_delay_absolute(uint64_t wake_up) {
   bool enabled = interrupt_global_save_disable();
 
-  task_int_lock();
   Task *task_current = task_current_get();
   task_current->wake_up = wake_up;
 
@@ -63,7 +59,6 @@ void task_delay_absolute(uint64_t wake_up) {
 
   check_systimer_wake_up_time();
 
-  task_int_unlock();
   task_yield();
   interrupt_global_restore(enabled);
 }
@@ -96,4 +91,3 @@ void task_wake_due() {
   }
   check_systimer_wake_up_time();
 }
-void task_int_waiting_start() { spinlock_new(&task_waiting_queue_lock); }

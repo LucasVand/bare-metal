@@ -9,6 +9,7 @@ typedef enum {
   READY = 1,
   CANCELLED = 0,
   WAITING = 2,
+  __IDLE_TASK = 3
 } task_status_t;
 
 TaskHandle task_create(void (*entry)(void *), void *args, size_t priority);

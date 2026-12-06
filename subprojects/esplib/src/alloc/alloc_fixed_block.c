@@ -13,23 +13,22 @@ size_t fb_new(FixedBlockAllocator *allocator, void *buf, size_t buf_size,
   if (!allocator || !buf || block_size < sizeof(FixedBlockAllocation)) {
     return 0;
   }
-  allocator->buf_size = buf_size;
-  allocator->block_size = block_size;
-  allocator->buf = buf;
-  allocator->free_list = buf;
-  allocator->size = 0;
-
-  uint8_t *byte_buf = buf;
-  size_t count = 0;
-  FixedBlockAllocation *a;
-  for (size_t i = 0; i < buf_size; i += block_size) {
-    a = (FixedBlockAllocation *)&byte_buf[i];
-
-    a->next = (void *)a + block_size;
-    count++;
+  size_t count = buf_size / block_size;
+  uint8_t *backing = buf;
+  FixedBlockAllocation *head = NULL;
+  for (size_t i = count; i > 0; --i) {
+    FixedBlockAllocation *block =
+        (FixedBlockAllocation *)(backing + (i - 1) * block_size);
+    block->next = head;
+    head = block;
   }
-  a->next = NULL;
 
+  *allocator = (FixedBlockAllocator){
+      .free_list = head,
+      .block_size = block_size,
+      .buf = buf,
+      .buf_size = buf_size,
+  };
   return count;
 }
 

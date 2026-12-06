@@ -41,24 +41,20 @@ void scheduler_entry();
 void scheduler_start();
 
 void task_delay_interrupt();
+void task_idle_task_start();
 
+// Scheduler queue operations and cleanup require interrupts to be masked.
 void task_wake_due();
-
-void task_int_lock();
-void task_int_unlock();
 
 void task_int_ready_queue_push(Task *task);
 Task *task_int_ready_queue_next();
 size_t task_int_ready_queue_size();
-void task_int_ready_start();
 
 void task_int_waiting_queue_push(Task *task);
 Task *task_int_waiting_queue_next();
 size_t task_int_waiting_queue_size();
-void task_int_waiting_start();
 
 void task_cleanup();
-void task_int_deleting_start();
 
 // Define task_cmp_<Member> using the named Task list node.
 // Return -1 for higher priority, 1 for lower priority, and 0 for a tie.

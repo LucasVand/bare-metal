@@ -5,9 +5,7 @@
 #include "interrupt.h"
 #include "mem.h"
 #include "stdio.h"
-#include "sync.h"
 #include "task_int.h"
-#include <stdatomic.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -19,17 +17,16 @@ static DoubleLinkedListNode task_ready_queue_head = {
     .next = &task_ready_queue_head,
     .prev = &task_ready_queue_head,
 };
-static SpinLock task_int_spin_lock;
-
-static SpinLock task_ready_queue_lock;
-
 Task *task_int_current = NULL;
 
 uint32_t *scheduler_entry_sp;
-atomic_size_t task_int_count = 0;
+size_t task_int_count = 0;
 
 size_t task_count() {
-  return atomic_load_explicit(&task_int_count, memory_order_relaxed);
+  bool enabled = interrupt_global_save_disable();
+  size_t count = task_int_count;
+  interrupt_global_restore(enabled);
+  return count;
 }
 
 static void *align_task_stack(void *ptr) {
@@ -114,10 +111,8 @@ TaskHandle task_create(void (*entry)(void *), void *args, size_t priority) {
   t->sp = align_task_stack(t->sp);
   task_stack_setup(t);
 
-  task_int_lock();
   task_int_ready_queue_push(t);
-  atomic_fetch_add_explicit(&task_int_count, 1, memory_order_relaxed);
-  task_int_unlock();
+  task_int_count += 1;
 
   interrupt_global_restore(enabled);
   return (TaskHandle)t;
@@ -125,9 +120,5 @@ TaskHandle task_create(void (*entry)(void *), void *args, size_t priority) {
 
 void task_yield() { asm volatile("ecall" ::: "memory"); }
 
-void task_int_ready_start() {
-  spinlock_new(&task_ready_queue_lock);
-  spinlock_new(&task_int_spin_lock);
-}
-void task_int_lock() { spinlock_lock(&task_int_spin_lock); }
-void task_int_unlock() { spinlock_unlock(&task_int_spin_lock); }
+extern Task idle_task;
+void task_idle_task_start() { task_stack_setup(&idle_task); }

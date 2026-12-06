@@ -30,3 +30,28 @@ void test_fixed_block_allocator() {
   al = fb_alloc(&fb);
   TEST_ASSERT_NOT_NULL(al);
 }
+
+void test_fixed_block_allocator_leaves_trailing_bytes_unused(void) {
+  _Alignas(FixedBlockAllocation) uint8_t backing[17] = {[16] = 0xA5};
+  FixedBlockAllocator fb;
+
+  TEST_ASSERT_EQUAL_size_t(1, fb_new(&fb, backing, sizeof(backing), 16));
+  TEST_ASSERT_EQUAL_size_t(1, fb_capacity(&fb));
+  TEST_ASSERT_EQUAL_PTR(backing, fb_alloc(&fb));
+  TEST_ASSERT_NULL(fb_alloc(&fb));
+  TEST_ASSERT_EQUAL_HEX8(0xA5, backing[16]);
+}
+
+void test_fixed_block_allocator_with_no_complete_blocks(void) {
+  _Alignas(FixedBlockAllocation) uint8_t backing[15] = {0xA5};
+  FixedBlockAllocator fb;
+
+  TEST_ASSERT_EQUAL_size_t(0, fb_new(&fb, backing, sizeof(backing), 16));
+  TEST_ASSERT_EQUAL_size_t(0, fb_capacity(&fb));
+  TEST_ASSERT_NULL(fb_alloc(&fb));
+  TEST_ASSERT_EQUAL_HEX8(0xA5, backing[0]);
+
+  TEST_ASSERT_EQUAL_size_t(0, fb_new(&fb, backing, 0, 16));
+  TEST_ASSERT_EQUAL_size_t(0, fb_capacity(&fb));
+  TEST_ASSERT_NULL(fb_alloc(&fb));
+}
