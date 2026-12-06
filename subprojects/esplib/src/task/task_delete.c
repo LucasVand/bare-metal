@@ -15,11 +15,15 @@ extern atomic_size_t task_int_count;
 
 void task_cancel(TaskHandle handle) {
   bool enabled = interrupt_global_save_disable();
+
+  task_int_lock();
   Task *task = (Task *)handle;
   task->status = CANCELLED;
   dll_remove(&task->event_link);
   dll_remove(&task->link);
   dll_push(&task_deleted_queue_head, &task->link);
+  task_int_unlock();
+
   interrupt_global_restore(enabled);
 }
 

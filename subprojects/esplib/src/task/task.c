@@ -26,7 +26,7 @@ static SpinLock task_ready_queue_lock;
 Task *task_int_current = NULL;
 
 uint32_t *scheduler_entry_sp;
-atomic_size_t task_int_count = ATOMIC_VAR_INIT(0);
+atomic_size_t task_int_count = 0;
 
 size_t task_count() {
   return atomic_load_explicit(&task_int_count, memory_order_relaxed);
@@ -41,7 +41,7 @@ static void *align_task_stack(void *ptr) {
 
 TaskHandle task_current_get() { return (TaskHandle)task_int_current; }
 
-void task_stack_setup(Task *task) {
+static void task_stack_setup(Task *task) {
   // Word offsets in the 128-byte frame restored by __common_isr.
   enum {
     FRAME_WORDS = 32,
@@ -72,25 +72,19 @@ void task_stack_setup(Task *task) {
 }
 
 size_t task_int_ready_queue_size() {
-  spinlock_lock(&task_ready_queue_lock);
   size_t size = dll_size(&task_ready_queue_head);
-  spinlock_unlock(&task_ready_queue_lock);
   return size;
 }
 
 void task_int_ready_queue_push(Task *task) {
-  spinlock_lock(&task_ready_queue_lock);
   dll_push_sorted(&task_ready_queue_head, &task->link, task_cmp_link);
-  spinlock_unlock(&task_ready_queue_lock);
 }
 
 Task *task_int_ready_queue_next() {
-  spinlock_lock(&task_ready_queue_lock);
   Task *out = dll_pop_Task_link(&task_ready_queue_head);
   while (out != NULL && out->status != READY) {
     out = dll_pop_Task_link(&task_ready_queue_head);
   }
-  spinlock_unlock(&task_ready_queue_lock);
   return out;
 }
 
@@ -117,10 +111,13 @@ TaskHandle task_create(void (*entry)(void *), void *args, size_t priority) {
       .event_link = (DoubleLinkedListNode){0},
   };
 
-  t->sp = align_task_stack(t->sp), task_stack_setup(t);
+  t->sp = align_task_stack(t->sp);
+  task_stack_setup(t);
+
+  task_int_lock();
   task_int_ready_queue_push(t);
-  task_int_count += 1;
   atomic_fetch_add_explicit(&task_int_count, 1, memory_order_relaxed);
+  task_int_unlock();
 
   interrupt_global_restore(enabled);
   return (TaskHandle)t;

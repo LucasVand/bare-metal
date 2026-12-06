@@ -28,11 +28,13 @@ bool sem_take(Semaphore *sem) {
 bool sem_take_timeout(Semaphore *sem, uint64_t timeout_ticks) {
   bool enabled = interrupt_global_save_disable();
 
+  task_int_lock();
   spinlock_lock(&sem->lock);
 
   if (sem->counter > 0) {
     sem->counter -= 1;
     spinlock_unlock(&sem->lock);
+    task_int_unlock();
     interrupt_global_restore(enabled);
 
     return true;
@@ -40,6 +42,7 @@ bool sem_take_timeout(Semaphore *sem, uint64_t timeout_ticks) {
 
   if (timeout_ticks == 0) {
     spinlock_unlock(&sem->lock);
+    task_int_unlock();
     interrupt_global_restore(enabled);
 
     return false;
@@ -52,6 +55,7 @@ bool sem_take_timeout(Semaphore *sem, uint64_t timeout_ticks) {
                   task_cmp_event_link);
 
   spinlock_unlock(&sem->lock);
+  task_int_unlock();
   if (timeout_ticks == TASK_WAIT_FOREVER) {
     task_yield();
   } else {
@@ -71,6 +75,8 @@ static Task *sem_next_task(Semaphore *sem) {
 }
 bool sem_give(Semaphore *sem) {
   bool enabled = interrupt_global_save_disable();
+
+  task_int_lock();
   spinlock_lock(&sem->lock);
 
   if (!dll_is_empty(&sem->waiting_queue)) {
@@ -83,10 +89,13 @@ bool sem_give(Semaphore *sem) {
     dll_remove(&next->link);
     task_int_ready_queue_push(next);
 
-    spinlock_unlock(&sem->lock);
-
     if (task_cmp_link(&current->link, &next->link) >= 0) {
+      spinlock_unlock(&sem->lock);
+      task_int_unlock();
       task_yield();
+    } else {
+      spinlock_unlock(&sem->lock);
+      task_int_unlock();
     }
 
     interrupt_global_restore(enabled);
@@ -96,11 +105,13 @@ bool sem_give(Semaphore *sem) {
   if (sem->counter < sem->max) {
     sem->counter += 1;
     spinlock_unlock(&sem->lock);
+    task_int_unlock();
     interrupt_global_restore(enabled);
     return true;
   }
 
   spinlock_unlock(&sem->lock);
+  task_int_unlock();
   interrupt_global_restore(enabled);
   return false;
 }

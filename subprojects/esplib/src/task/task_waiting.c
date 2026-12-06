@@ -54,12 +54,16 @@ void check_systimer_wake_up_time() {
 
 void task_delay_absolute(uint64_t wake_up) {
   bool enabled = interrupt_global_save_disable();
+
+  task_int_lock();
   Task *task_current = task_current_get();
   task_current->wake_up = wake_up;
 
   task_int_waiting_queue_push(task_current);
 
   check_systimer_wake_up_time();
+
+  task_int_unlock();
   task_yield();
   interrupt_global_restore(enabled);
 }
