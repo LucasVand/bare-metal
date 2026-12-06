@@ -10,6 +10,7 @@ tests = {
   'min-heap': {'src': 'min_heap_test.c', 'suite': 'collections'},
   'queue': {'src': 'queue_test.c', 'suite': 'collections'},
   'vector': {'src': 'vector_test.c', 'suite': 'collections'},
+  'linked-list': {'src': 'linked_list_test.c', 'suite': 'collections'},
   'fixed-block-allocator': {'src': 'fb_test.c', 'suite': 'alloc'},
   'fit-first-allocator': {'src': 'ff_test.c', 'suite': 'alloc'},
   'arena-allocator': {'src': 'arena_test.c', 'suite': 'alloc'}

@@ -8,10 +8,6 @@ extern uint32_t *scheduler_entry_sp;
 
 extern uint64_t task_next_time_slice_end;
 
-void scheduler_start() {
-  scheduler_allocators_start();
-  scheduler_interrupt_start();
-}
 void scheduler_entry() {
   printf("Starting scheduler \r\n");
 
@@ -31,4 +27,10 @@ void scheduler_interrupt_start() {
   interrupt_line_enable(TASK_WAKEUP_INTERRUPT_LINE);
   task_next_time_slice_end =
       systimer_ms_to_ticks(TASK_PREEMPTIVE_TIME_SLICE_DURATION_MS);
+}
+void scheduler_start() {
+  scheduler_interrupt_start();
+  task_int_deleting_start();
+  task_int_ready_start();
+  task_int_waiting_start();
 }

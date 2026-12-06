@@ -1,5 +1,6 @@
 #pragma once
 
+#include "interrupt.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -549,17 +550,23 @@ static inline void systimer_unit_load(uint32_t unit, uint64_t value) {
 
 /** Read the current 52-bit count of UNITn (TRM 13.5.1): latch it with
  *  UNITn_UPDATE, wait until UNITn_VALUE_VALID, then read both halves.
+ *  Mask interrupts while latching and reading the shared snapshot.
  *  Requires UNITn enabled (work_en) and the clocks enabled — the valid flag
  *  is raised by the APB/CNT_CLK synchronization, so this call can otherwise
  *  spin forever. */
 static inline uint64_t systimer_unit_read(uint32_t unit) {
   if (unit >= SYSTIMER_UNITS) return 0;
+
+  bool enabled = interrupt_global_save_disable();
   SYSTIMER->unit_op[unit].val = 1u << 30; /* UPDATE (WT) */
   while (!(SYSTIMER->unit_op[unit].val & (1u << 29))) {
     /* VALUE_VALID — synchronization to the APB domain finished */
   }
-  return SYSTIMER_VALUE(SYSTIMER->unit_value[unit].hi.val,
-                        SYSTIMER->unit_value[unit].lo);
+  uint32_t hi = SYSTIMER->unit_value[unit].hi.val;
+  uint32_t lo = SYSTIMER->unit_value[unit].lo;
+  interrupt_global_restore(enabled);
+
+  return SYSTIMER_VALUE(hi, lo);
 }
 
 /** Current 52-bit time in ticks (16 MHz), read from UNIT0 — the counter a

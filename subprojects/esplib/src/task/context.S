@@ -1,103 +1,136 @@
 
-#define CTX_FRAME_SIZE 128
-#define CTX_REG(offset) (4 + (offset))(sp)
+#define TRAP_FRAME_SIZE 128
+#define TRAP_MEPC       120
+#define TRAP_MSTATUS    124
+#define TASK_SP_OFFSET  12
 
-.global __context_switch
+.global __common_isr
 .align 4
 .section .text
-// void __context_switch(void **old_sp, void **new_sp)
-__context_switch:
-  // The register block starts four bytes into the aligned frame.
-  addi sp, sp, -CTX_FRAME_SIZE
+__common_isr:
+    /* Use the cooperative frame's register offsets, with gp in slot zero. */
+    addi sp, sp, -TRAP_FRAME_SIZE
+    sw   gp,   0(sp)
+    sw   ra,   4(sp)
+    sw   tp,   8(sp)
+    sw   t0,  12(sp)
+    sw   t1,  16(sp)
+    sw   t2,  20(sp)
+    sw   s0,  24(sp)
+    sw   s1,  28(sp)
+    sw   a0,  32(sp)
+    sw   a1,  36(sp)
+    sw   a2,  40(sp)
+    sw   a3,  44(sp)
+    sw   a4,  48(sp)
+    sw   a5,  52(sp)
+    sw   a6,  56(sp)
+    sw   a7,  60(sp)
+    sw   s2,  64(sp)
+    sw   s3,  68(sp)
+    sw   s4,  72(sp)
+    sw   s5,  76(sp)
+    sw   s6,  80(sp)
+    sw   s7,  84(sp)
+    sw   s8,  88(sp)
+    sw   s9,  92(sp)
+    sw   s10, 96(sp)
+    sw   s11,100(sp)
+    sw   t3, 104(sp)
+    sw   t4, 108(sp)
+    sw   t5, 112(sp)
+    sw   t6, 116(sp)
+    csrr t0, mepc
+    sw   t0, TRAP_MEPC(sp)
+    csrr t0, mstatus
+    sw   t0, TRAP_MSTATUS(sp)
 
-  sw x1, CTX_REG(0)
-  sw x4, CTX_REG(4)
-  sw x5, CTX_REG(8)
-  sw x6, CTX_REG(12)
-  sw x7, CTX_REG(16)
-  sw x8, CTX_REG(20)
-  sw x9, CTX_REG(24)
-  sw x10, CTX_REG(28)
-  sw x11, CTX_REG(32)
-  sw x12, CTX_REG(36)
-  sw x13, CTX_REG(40)
-  sw x14, CTX_REG(44)
-  sw x15, CTX_REG(48)
-  sw x16, CTX_REG(52)
-  sw x17, CTX_REG(56)
-  sw x18, CTX_REG(60)
-  sw x19, CTX_REG(64)
-  sw x20, CTX_REG(68)
-  sw x21, CTX_REG(72)
-  sw x22, CTX_REG(76)
-  sw x23, CTX_REG(80)
-  sw x24, CTX_REG(84)
-  sw x25, CTX_REG(88)
-  sw x26, CTX_REG(92)
-  sw x27, CTX_REG(96)
-  sw x28, CTX_REG(100)
-  sw x29, CTX_REG(104)
-  sw x30, CTX_REG(108)
-  sw x31, CTX_REG(112)
-  
-  sw sp, 0(a0)
-  lw t0, 0(a1)
-  // A new task's pointer refers to its first saved register. A suspended
-  // task's pointer refers to the aligned frame base.
-  andi sp, t0, -16
-  andi t0, t0, 15
+    la   t0, task_int_current
+    lw   t0, 0(t0)
+    beqz t0, 1f
+    sw   sp, TASK_SP_OFFSET(t0)
+    j    2f
+1:
+    // ensure that this ecall has not happened before the scheduler has started
+    csrr t0, mcause
+    li   t1, 11  
+    bne  t0, t1, 2f
+    la   t0, scheduler_entry_sp
+    sw   sp, 0(t0)
+2:
 
-  lw x1, CTX_REG(0)
-  lw x4, CTX_REG(4)
-  lw x6, CTX_REG(12)
-  lw x7, CTX_REG(16)
-  lw x8, CTX_REG(20)
-  lw x9, CTX_REG(24)
-  lw x10, CTX_REG(28)
-  lw x11, CTX_REG(32)
-  lw x12, CTX_REG(36)
-  lw x13, CTX_REG(40)
-  lw x14, CTX_REG(44)
-  lw x15, CTX_REG(48)
-  lw x16, CTX_REG(52)
-  lw x17, CTX_REG(56)
-  lw x18, CTX_REG(60)
-  lw x19, CTX_REG(64)
-  lw x20, CTX_REG(68)
-  lw x21, CTX_REG(72)
-  lw x22, CTX_REG(76)
-  lw x23, CTX_REG(80)
-  lw x24, CTX_REG(84)
-  lw x25, CTX_REG(88)
-  lw x26, CTX_REG(92)
-  lw x27, CTX_REG(96)
-  lw x28, CTX_REG(100)
-  lw x29, CTX_REG(104)
-  lw x30, CTX_REG(108)
-  lw x31, CTX_REG(112)
+    // bool is_synchronous
+    csrr a1, mcause
+    neg a1, a1
+    srli a1, a1, 31
 
-  bnez t0, .Lbootstrap_frame
-  lw t0, CTX_REG(8)
-  addi sp, sp, CTX_FRAME_SIZE
-  jr ra
+    // cause
+    csrr a0, mcause
+    andi a0, a0, 0x1F
+    call common_c_int_handler
 
-.Lbootstrap_frame:
-  // Keep the entry point and argument on the stack until bootstrap reads them.
-  lw t0, CTX_REG(8)
-  jr ra
+    // if not in the scheduler then skipp the next task getting
+    la t0, scheduler_entry_sp
+    lw t0, 0(t0)
+    beqz t0, 1f
+
+    // find the next task to run
+    mv sp, t0
+    call scheduler_interrupt_next_task
+    mv sp, a0
+1:
+
+    lw   t0, TRAP_MEPC(sp)
+    csrw mepc, t0
+    lw   t0, TRAP_MSTATUS(sp)
+    andi t0, t0, -9  /* Clear MIE until mret restores it from MPIE. */
+    csrw mstatus, t0
+    lw   gp,   0(sp)
+    lw   ra,   4(sp)
+    lw   tp,   8(sp)
+    lw   t0,  12(sp)
+    lw   t1,  16(sp)
+    lw   t2,  20(sp)
+    lw   s0,  24(sp)
+    lw   s1,  28(sp)
+    lw   a0,  32(sp)
+    lw   a1,  36(sp)
+    lw   a2,  40(sp)
+    lw   a3,  44(sp)
+    lw   a4,  48(sp)
+    lw   a5,  52(sp)
+    lw   a6,  56(sp)
+    lw   a7,  60(sp)
+    lw   s2,  64(sp)
+    lw   s3,  68(sp)
+    lw   s4,  72(sp)
+    lw   s5,  76(sp)
+    lw   s6,  80(sp)
+    lw   s7,  84(sp)
+    lw   s8,  88(sp)
+    lw   s9,  92(sp)
+    lw   s10, 96(sp)
+    lw   s11,100(sp)
+    lw   t3, 104(sp)
+    lw   t4, 108(sp)
+    lw   t5, 112(sp)
+    lw   t6, 116(sp)
+    addi sp, sp, TRAP_FRAME_SIZE
+    mret
+
+
+
   
 .global __bootstrap_task 
 .align 4
 .section .text
 // void __bootstrap_task(void *arg, void (*entry)(void *))
 __bootstrap_task:
-  jalr ra, a1, 0
   
-  // set the current status to cancelled
-  li a0, 0
-  jal ra, task_current_status_set
+  jalr ra, a1, 0              // Run the task entry function
 
-  // yield the task
-  j task_yield
+  jal  ra, task_current_get   // Put the current task handle in a0
+  jal  ra, task_cancel        // Cancel the task
+  j    task_yield             // Yield 
    
 

@@ -3,6 +3,7 @@ sources += files([
   'scheduler.c',
   'task.c',
   'context.S',
-  'task_delay.c',
-  'interrupt_next_task.c'
+  'task_waiting.c',
+  'task_switch.c',
+  'task_delete.c',
 ])

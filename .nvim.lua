@@ -2,7 +2,6 @@ vim.lsp.config("esp-clangd", {
 	cmd = {
 		vim.fn.expand("~/.espressif/v6.1/tools/esp-clangd/bin/clangd"),
 		"--background-index",
-		"--compile-commands-dir=build",
 		"--query-driver=/Users/lucasvanderwielen/.espressif/v6.1/tools/esp-clang/**",
 		"--log=verbose",
 	},

@@ -1,14 +1,18 @@
 
 #pragma once
 
+#include "collections.h"
 #include "task.h"
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 #define TASK_MAX 5
 #define TASK_STACK_SIZE 2048
 
-typedef struct {
+#define TASK_WAIT_FOREVER UINT64_MAX
+
+typedef struct task_s {
   void (*entry)(void *);
   void *arg;
   task_status_t status;
@@ -16,8 +20,15 @@ typedef struct {
   uint32_t *original_sp;
   size_t priority;
   uint64_t wake_up;
-  uint64_t ready_order;
+  bool wait_timed_out;
+  DoubleLinkedListNode link;
+  DoubleLinkedListNode event_link;
 } Task;
+
+DLL_DEFINE_NODE_OPERATION(peek, Task, link)
+DLL_DEFINE_NODE_OPERATION(pop, Task, link)
+DLL_DEFINE_NODE_OPERATION(peek, Task, event_link)
+DLL_DEFINE_NODE_OPERATION(pop, Task, event_link)
 
 enum {
   TASK_WAKEUP_INTERRUPT_LINE = 1,
@@ -27,17 +38,58 @@ enum {
 /// Starts the scheduler, will exit after all tasks are completed
 void scheduler_entry();
 
-/// Initalizes the required allocators to enable task creation
-void scheduler_allocators_start();
-void scheduler_allocators_destory();
-
 void scheduler_start();
-void scheduler_interrupt_start();
 
 void task_delay_interrupt();
 
 void task_wake_due();
 
-void task_queue_push(Task **task);
-Task *task_queue_next_ready();
-void task_free(Task *task);
+void task_int_lock();
+void task_int_unlock();
+
+void task_int_ready_queue_push(Task *task);
+Task *task_int_ready_queue_next();
+size_t task_int_ready_queue_size();
+void task_int_ready_start();
+
+void task_int_waiting_queue_push(Task *task);
+Task *task_int_waiting_queue_next();
+size_t task_int_waiting_queue_size();
+void task_int_waiting_start();
+
+void task_cleanup();
+void task_int_deleting_start();
+
+// Define task_cmp_<Member> using the named Task list node.
+// Return -1 for higher priority, 1 for lower priority, and 0 for a tie.
+#define TASK_DEFINE_CMP(Member)                                                \
+  static inline int task_cmp_##Member(const DoubleLinkedListNode *a,           \
+                                      const DoubleLinkedListNode *b) {         \
+    const Task *left = DOUBLE_LINKED_LIST_TO_CONTAINER(a, Task, Member);       \
+    const Task *right = DOUBLE_LINKED_LIST_TO_CONTAINER(b, Task, Member);      \
+    if (left->priority > right->priority) {                                    \
+      return -1;                                                               \
+    }                                                                          \
+    if (left->priority < right->priority) {                                    \
+      return 1;                                                                \
+    }                                                                          \
+    return 0;                                                                  \
+  }
+
+TASK_DEFINE_CMP(link)
+TASK_DEFINE_CMP(event_link)
+
+// Return -1 if a wakes earlier than b, 1 if a wakes later,
+// and 0 if their wake-up times are equal.
+static inline int task_waiting_cmp(const DoubleLinkedListNode *a,
+                                   const DoubleLinkedListNode *b) {
+  Task *at = DOUBLE_LINKED_LIST_TO_CONTAINER(a, Task, link);
+  Task *bt = DOUBLE_LINKED_LIST_TO_CONTAINER(b, Task, link);
+
+  if (at->wake_up > bt->wake_up) {
+    return 1;
+  } else if (at->wake_up == bt->wake_up) {
+    return 0;
+  }
+  return -1;
+}
