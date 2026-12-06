@@ -65,9 +65,13 @@ typedef struct {
   size_t size;
   FitFirstAllocation *head;
   void *backing;
+  size_t alignment;
 } FitFirstAllocator;
 
 bool ff_new(FitFirstAllocator *allocator, void *backing, size_t backing_size);
+
+bool ff_new_aligned(FitFirstAllocator *allocator, void *backing,
+                    size_t backing_size, size_t alignment);
 
 bool ff_free(FitFirstAllocator *allocator, void *ptr);
 void *ff_alloc(FitFirstAllocator *allocator, size_t size);

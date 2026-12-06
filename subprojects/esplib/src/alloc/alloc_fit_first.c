@@ -1,179 +1,132 @@
-
 #include "alloc.h"
 #include <stddef.h>
 #include <stdint.h>
 
-enum { FIT_FIRST_ALIGNMENT = _Alignof(FitFirstAllocation) };
-
-inline static size_t allocation_padding(size_t size) {
-  return (FIT_FIRST_ALIGNMENT - size % FIT_FIRST_ALIGNMENT) %
-         FIT_FIRST_ALIGNMENT;
+static size_t alignment_padding(size_t value, size_t alignment) {
+  size_t mask = alignment - 1;
+  return (alignment - (value & mask)) & mask;
 }
 
-inline static bool can_fit_exact(FitFirstAllocation *allocation, size_t size) {
-  return allocation->size >= size &&
-         allocation->size - size <=
-             sizeof(FitFirstAllocation) + allocation_padding(size);
-}
-inline static bool can_fit(FitFirstAllocation *allocation, size_t size) {
-  return allocation->size >= size &&
-         allocation->size - size >
-             sizeof(FitFirstAllocation) + allocation_padding(size);
-}
-inline static size_t split_allocation_size(FitFirstAllocation *allocation,
-                                           size_t size) {
-  return allocation->size - size - sizeof(FitFirstAllocation);
-}
-inline static void *allocation_data(FitFirstAllocation *allocation) {
-  return (void *)((uintptr_t)allocation) + sizeof(FitFirstAllocation);
-}
-inline static FitFirstAllocation *data_allocation(void *ptr) {
-  return (FitFirstAllocation *)((uintptr_t)ptr - sizeof(FitFirstAllocation));
-}
-inline static uintptr_t allocation_data_end(FitFirstAllocation *allocation) {
-  return (uintptr_t)allocation_data(allocation) + allocation->size;
-}
-inline static size_t merged_allocation_size(FitFirstAllocation *allocation,
-                                            FitFirstAllocation *to_merge) {
-  return allocation->size + to_merge->size + sizeof(FitFirstAllocation);
+static size_t aligned_header_size(size_t alignment) {
+  size_t size = sizeof(FitFirstAllocation);
+  return size + alignment_padding(size, alignment);
 }
 
-static void insert_merge_allocation(FitFirstAllocation *allocation,
-                                    FitFirstAllocation *freed) {
-
-  FitFirstAllocation *cur;
-  if (allocation_data_end(allocation) == (uintptr_t)freed) {
-    allocation->size = merged_allocation_size(allocation, freed);
-    cur = allocation;
-  } else {
-    freed->next = allocation->next;
-    allocation->next = freed;
-    cur = freed;
-  }
-
-  FitFirstAllocation *next = cur->next;
-  if (!next) {
-    return;
-  }
-  if (allocation_data_end(cur) == (uintptr_t)next) {
-    cur->size = merged_allocation_size(cur, next);
-    cur->next = next->next;
-    return;
-  }
-}
-
-static FitFirstAllocation *split_allocation(FitFirstAllocation *allocation,
-                                            FitFirstAllocation *prev,
-                                            size_t size) {
-  size_t aligned_size = size + allocation_padding(size);
-  FitFirstAllocation *new_alloc = allocation_data(allocation) + aligned_size;
-
-  new_alloc->size = split_allocation_size(allocation, aligned_size);
-
-  allocation->size = aligned_size;
-
-  FitFirstAllocation *next = allocation->next;
-
-  if (prev) {
-    prev->next = new_alloc;
-  }
-  new_alloc->next = next;
-
-  return new_alloc;
+static unsigned char *allocation_data(FitFirstAllocation *block,
+                                      size_t header_size) {
+  return (unsigned char *)block + header_size;
 }
 
 bool ff_new(FitFirstAllocator *allocator, void *backing, size_t backing_size) {
-  if (!allocator || !backing || !backing_size ||
-      backing_size < sizeof(FitFirstAllocation)) {
+  return ff_new_aligned(allocator, backing, backing_size, 8);
+}
+
+bool ff_new_aligned(FitFirstAllocator *allocator, void *backing,
+                    size_t backing_size, size_t alignment) {
+  if (!allocator || !backing || alignment < _Alignof(FitFirstAllocation) ||
+      (alignment & (alignment - 1)) != 0) {
     return false;
   }
-  allocator->size = backing_size;
-  allocator->backing = backing;
 
-  uintptr_t raw_ptr = (uintptr_t)backing;
+  size_t padding = alignment_padding((uintptr_t)backing, alignment);
+  if (padding > backing_size) {
+    return false;
+  }
 
-  FitFirstAllocation *head = (FitFirstAllocation *)raw_ptr;
+  // Trim both ends so every block spans a whole number of alignment units.
+  size_t size = (backing_size - padding) & ~(alignment - 1);
+  size_t header_size = aligned_header_size(alignment);
+  if (size < header_size || size - header_size < alignment) {
+    return false;
+  }
 
-  head->next = NULL;
-  head->size = backing_size - sizeof(FitFirstAllocation);
-
-  allocator->head = head;
-
+  FitFirstAllocation *head =
+      (FitFirstAllocation *)((unsigned char *)backing + padding);
+  *head = (FitFirstAllocation){.size = size - header_size};
+  *allocator = (FitFirstAllocator){
+      .size = size,
+      .head = head,
+      .backing = head,
+      .alignment = alignment,
+  };
   return true;
 }
 
 void *ff_alloc(FitFirstAllocator *allocator, size_t size) {
-  if (!allocator || allocator->head == NULL || size == 0 ||
-      size >= allocator->size) {
+  if (!allocator || !allocator->head || size == 0 || size >= allocator->size) {
     return NULL;
   }
 
-  FitFirstAllocation *cur = allocator->head;
-  if (can_fit_exact(cur, size)) {
-    allocator->head = cur->next;
-    cur->next = NULL;
-    return allocation_data(cur);
-  }
+  // The arena size is a multiple of alignment, so rounding up stays in range.
+  size += alignment_padding(size, allocator->alignment);
+  size_t header_size = aligned_header_size(allocator->alignment);
 
-  if (can_fit(cur, size)) {
-    FitFirstAllocation *new_alloc = split_allocation(cur, NULL, size);
-    allocator->head = new_alloc;
-    cur->next = NULL;
-    return allocation_data(cur);
-  }
-
-  FitFirstAllocation *prev = cur;
-  cur = cur->next;
-  while (cur != NULL) {
-    if (can_fit_exact(cur, size)) {
-      prev->next = cur->next;
-      cur->next = NULL;
-      return allocation_data(cur);
-    }
-    if (can_fit(cur, size)) {
-      split_allocation(cur, prev, size);
-      cur->next = NULL;
-      return allocation_data(cur);
+  for (FitFirstAllocation **link = &allocator->head; *link;
+       link = &(*link)->next) {
+    FitFirstAllocation *block = *link;
+    if (block->size < size) {
+      continue;
     }
 
-    prev = cur;
-    cur = cur->next;
+    unsigned char *data = allocation_data(block, header_size);
+    size_t remaining = block->size - size;
+    FitFirstAllocation *next = block->next;
+    // A remainder larger than the header has at least one payload unit.
+    if (remaining > header_size) {
+      FitFirstAllocation *tail = (FitFirstAllocation *)(data + size);
+      *tail = (FitFirstAllocation){
+          .next = next,
+          .size = remaining - header_size,
+      };
+      block->size = size;
+      next = tail;
+    }
+
+    *link = next;
+    block->next = NULL;
+    return data;
   }
   return NULL;
 }
+
+static void merge_next(FitFirstAllocation *block, size_t header_size) {
+  FitFirstAllocation *next = block->next;
+  if (next && allocation_data(block, header_size) + block->size ==
+                  (unsigned char *)next) {
+    block->size += header_size + next->size;
+    block->next = next->next;
+  }
+}
+
 bool ff_free(FitFirstAllocator *allocator, void *ptr) {
-  uintptr_t raw_ptr = (uintptr_t)ptr;
-  if (!allocator || !ptr ||
-      raw_ptr < (uintptr_t)allocator->backing + sizeof(FitFirstAllocation) ||
-      raw_ptr >= (uintptr_t)allocator->backing + allocator->size) {
+  if (!allocator || !allocator->backing || !ptr) {
     return false;
   }
-  FitFirstAllocation *freed = data_allocation(ptr);
-  uintptr_t raw_freed = (uintptr_t)freed;
-  if (!allocator->head) {
-    allocator->head = freed;
-    allocator->head->next = NULL;
-    return true;
+
+  size_t header_size = aligned_header_size(allocator->alignment);
+  uintptr_t address = (uintptr_t)ptr;
+  uintptr_t start = (uintptr_t)allocator->backing;
+  if (address < start || address - start < header_size ||
+      address - start >= allocator->size || address % allocator->alignment) {
+    return false;
   }
 
-  FitFirstAllocation *cur = allocator->head;
-
-  if (raw_freed < (uintptr_t)cur) {
-    // insert it so that it can be merged in the function
-    freed->next = cur->next;
-    insert_merge_allocation(freed, cur);
-    allocator->head = freed;
-    return true;
+  FitFirstAllocation *freed =
+      (FitFirstAllocation *)((unsigned char *)ptr - header_size);
+  FitFirstAllocation *previous = NULL;
+  FitFirstAllocation **link = &allocator->head;
+  while (*link && (uintptr_t)*link < (uintptr_t)freed) {
+    previous = *link;
+    link = &previous->next;
   }
 
-  FitFirstAllocation *prev = cur;
-  cur = cur->next;
-  while (cur != NULL && raw_freed > (uintptr_t)cur) {
-    prev = cur;
-    cur = cur->next;
+  freed->next = *link;
+  *link = freed;
+  merge_next(freed, header_size);
+  if (previous) {
+    merge_next(previous, header_size);
   }
-  insert_merge_allocation(prev, freed);
-
   return true;
 }
+
 DEFINE_TO_ALLOCATOR(ff, FitFirstAllocator, ff_alloc, ff_free)
