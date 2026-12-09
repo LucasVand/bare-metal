@@ -84,16 +84,13 @@ Task *task_int_ready_queue_next() {
   }
   return out;
 }
-
-TaskHandle task_create(void (*entry)(void *), void *args, size_t priority) {
-  bool enabled = interrupt_global_save_disable();
+Task *task_int_create(void (*entry)(void *), void *args, size_t priority) {
 
   Task *t = heap_alloc(sizeof(Task));
   uint8_t *stack = heap_alloc(TASK_STACK_SIZE);
   if (!t || !stack) {
     heap_free(t);
     heap_free(stack);
-    interrupt_global_restore(enabled);
     return NULL;
   }
 
@@ -111,9 +108,15 @@ TaskHandle task_create(void (*entry)(void *), void *args, size_t priority) {
   t->sp = align_task_stack(t->sp);
   task_stack_setup(t);
 
+  return t;
+}
+
+TaskHandle task_create(void (*entry)(void *), void *args, size_t priority) {
+  Task *t = task_int_create(entry, args, priority);
+  bool enabled = interrupt_global_save_disable();
+
   task_int_ready_queue_push(t);
   task_int_count += 1;
-
   interrupt_global_restore(enabled);
   return (TaskHandle)t;
 }

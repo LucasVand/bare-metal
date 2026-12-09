@@ -5,8 +5,9 @@ __vector_table:
   .option push
   .option norvc
   j __forward_to_rom_exception 
+  .rept 31
   j __common_isr
-  j __common_isr
+  .endr
   .option pop
 
 

@@ -55,6 +55,7 @@ Task *task_int_waiting_queue_next();
 size_t task_int_waiting_queue_size();
 
 void task_cleanup();
+Task *task_int_create(void (*entry)(void *), void *args, size_t priority);
 
 // Define task_cmp_<Member> using the named Task list node.
 // Return -1 for higher priority, 1 for lower priority, and 0 for a tie.

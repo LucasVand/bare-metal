@@ -1,4 +1,5 @@
 sources += files([
   'interrupt.c',
-  'vector_table.S'
+  'vector_table.S',
+  'interrupt_controller.c'
 ])

@@ -1,6 +1,6 @@
 #include "stdio.h"
 #include "uart.h"
-#include "uart/uart_registers.h"
+#include "uart/uart_hal.h"
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>

@@ -13,7 +13,10 @@ void common_c_int_handler(uint32_t cause, bool is_synchronous) {
   }
   if (cause == 1) {
     task_delay_interrupt();
+    return;
   }
+
+  irq_handle_interrupt(cause);
 }
 
 void interrupt_start() { interrupt_vector_table_start(); }
