@@ -1,6 +1,7 @@
 
 #pragma once
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -14,6 +15,13 @@ typedef enum {
 
 TaskHandle task_create(void (*entry)(void *), void *args, size_t priority);
 void task_cancel(TaskHandle handle);
+
+bool task_notify_set(TaskHandle handle, uint32_t bits);
+bool task_notify_or(TaskHandle handle, uint32_t bits);
+bool task_notify_and(TaskHandle handle, uint32_t mask);
+
+bool task_notify_wait(uint32_t *out_bits);
+bool task_notify_wait_timeout(uint32_t *out_bits, uint64_t timeout_ticks);
 
 void task_yield();
 void task_delay(uint64_t ticks);

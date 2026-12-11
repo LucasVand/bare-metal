@@ -21,7 +21,10 @@ typedef struct task_s {
   uint32_t *original_sp;
   size_t priority;
   uint64_t wake_up;
+  uint32_t notification_bits;
   bool wait_timed_out;
+  bool notification_pending;
+  bool notification_waiting;
   DoubleLinkedListNode link;
   DoubleLinkedListNode event_link;
   struct event_group_waiter *event_group_waiter;
