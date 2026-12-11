@@ -7,10 +7,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define TASK_MAX 5
 #define TASK_STACK_SIZE 2048
 
 #define TASK_WAIT_FOREVER UINT64_MAX
+
+struct event_group_waiter;
 
 typedef struct task_s {
   void (*entry)(void *);
@@ -23,6 +24,7 @@ typedef struct task_s {
   bool wait_timed_out;
   DoubleLinkedListNode link;
   DoubleLinkedListNode event_link;
+  struct event_group_waiter *event_group_waiter;
 } Task;
 
 DLL_DEFINE_NODE_OPERATION(peek, Task, link)

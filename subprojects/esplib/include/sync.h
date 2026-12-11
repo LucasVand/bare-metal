@@ -52,3 +52,21 @@ bool mutex_release(Mutex *mut);
 
 bool mutex_is_locked(const Mutex *mut);
 TaskHandle mutex_get_owner(const Mutex *mut);
+
+// Single-core event group
+typedef uint32_t EventBits;
+
+typedef struct {
+  EventBits bits;
+  DoubleLinkedListNode waiting_queue;
+} EventGroup;
+
+void event_group_new(EventGroup *group, EventBits initial_bits);
+void event_group_set(EventGroup *group, EventBits mask);
+void event_group_clear(EventGroup *group, EventBits mask);
+EventBits event_group_get(const EventGroup *group);
+
+EventBits event_group_wait_all(EventGroup *group, EventBits mask,
+                               bool clear_on_exit, uint64_t timeout_ticks);
+EventBits event_group_wait_any(EventGroup *group, EventBits mask,
+                               bool clear_on_exit, uint64_t timeout_ticks);
