@@ -17,6 +17,7 @@ sources = [
 subdir('src/mem')
 subdir('src/stdio')
 subdir('src/uart')
+subdir('src/gpio')
 subdir('src/task')
 subdir('src/alloc')
 subdir('src/collections')
