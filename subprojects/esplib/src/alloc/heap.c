@@ -1,16 +1,16 @@
-
 #include "alloc.h"
-#include "interrupt.h"
+#include "heap.h"
+#include "interrupt/interrupt_hal.h"
 #include <stddef.h>
 #include <stdint.h>
 extern uint8_t __heap_start[];
 extern uint8_t __heap_end[];
 
-FitFirstAllocator heap;
+static FitFirstAllocator heap;
 
-void heap_start() {
+bool heap_start(void) {
   size_t size = (uintptr_t)__heap_end - (uintptr_t)__heap_start;
-  ff_new(&heap, __heap_start, size);
+  return ff_new(&heap, __heap_start, size);
 }
 
 static void *heap_int_alloc(void *allocator, size_t size) {

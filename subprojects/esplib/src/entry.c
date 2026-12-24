@@ -35,9 +35,10 @@ void call_start_cpu0(void) {
   TaskHandle handle = task_create(main, NULL, 0);
 
   interrupt_global_enable();
-  if (handle == NULL) {
+  if (handle == TASK_HANDLE_INVALID) {
     printf("(FATAL) Unable to create main task\r\n");
   } else {
+    printf("Starting scheduler \r\n");
     scheduler_entry();
   }
 

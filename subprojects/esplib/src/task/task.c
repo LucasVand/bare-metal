@@ -1,17 +1,10 @@
 
 #include "task.h"
-#include "alloc.h"
 #include "collections.h"
-#include "interrupt.h"
-#include "mem.h"
-#include "stdio.h"
+#include "scheduler_hal.h"
 #include "task_int.h"
 #include <stddef.h>
 #include <stdint.h>
-
-extern void __bootstrap_task(void *arg, void (*entry)(void *));
-void task_yield(void);
-void end_scheduler(void);
 
 static DoubleLinkedListNode task_ready_queue_head = {
     .next = &task_ready_queue_head,
@@ -22,10 +15,38 @@ Task *task_int_current = NULL;
 uint32_t *scheduler_entry_sp;
 size_t task_int_count = 0;
 
+static Task *live_tasks;
+static uint32_t next_task_id = 1;
+
+#ifdef ESPLIB_LP_CORE
+#define LOCAL_HANDLE_BITS (TASK_HANDLE_TARGET_LP | TASK_HANDLE_CREATOR_LP)
+#else
+#define LOCAL_HANDLE_BITS 0u
+#endif
+
+static Task **find_live_task(TaskHandle handle) {
+  Task **link = &live_tasks;
+  while (*link && (*link)->handle != handle) {
+    link = &(*link)->next_live;
+  }
+  return link;
+}
+
+Task *task_int_lookup(TaskHandle handle) { return *find_live_task(handle); }
+
+Task *task_int_unregister(TaskHandle handle) {
+  Task **link = find_live_task(handle);
+  Task *task = *link;
+  if (task) {
+    *link = task->next_live;
+  }
+  return task;
+}
+
 size_t task_count() {
-  bool enabled = interrupt_global_save_disable();
+  bool enabled = scheduler_hal_irq_save_disable();
   size_t count = task_int_count;
-  interrupt_global_restore(enabled);
+  scheduler_hal_irq_restore(enabled);
   return count;
 }
 
@@ -36,36 +57,8 @@ static void *align_task_stack(void *ptr) {
   return (void *)(addr & ~mask);
 }
 
-TaskHandle task_current_get() { return (TaskHandle)task_int_current; }
-
-static void task_stack_setup(Task *task) {
-  // Word offsets in the 128-byte frame restored by __common_isr.
-  enum {
-    FRAME_WORDS = 32,
-    GP_WORD = 0,
-    TP_WORD = 2,
-    A0_WORD = 8,
-    A1_WORD = 9,
-    MEPC_WORD = 30,
-    MSTATUS_WORD = 31,
-    MSTATUS_MPP_MACHINE = 3u << 11,
-    MSTATUS_MPIE = 1u << 7,
-  };
-
-  uint32_t *frame = task->sp - FRAME_WORDS;
-  memset(frame, 0, FRAME_WORDS * sizeof(*frame));
-
-  uint32_t gp, tp;
-  asm volatile("mv %0, gp" : "=r"(gp));
-  asm volatile("mv %0, tp" : "=r"(tp));
-
-  frame[GP_WORD] = gp;
-  frame[TP_WORD] = tp;
-  frame[A0_WORD] = (uintptr_t)task->arg;
-  frame[A1_WORD] = (uintptr_t)task->entry;
-  frame[MEPC_WORD] = (uintptr_t)__bootstrap_task;
-  frame[MSTATUS_WORD] = MSTATUS_MPP_MACHINE | MSTATUS_MPIE;
-  task->sp = frame;
+TaskHandle task_current_get(void) {
+  return task_int_current ? task_int_current->handle : TASK_HANDLE_INVALID;
 }
 
 size_t task_int_ready_queue_size() {
@@ -84,8 +77,8 @@ Task *task_int_ready_queue_next() {
   }
   return out;
 }
-Task *task_int_create(void (*entry)(void *), void *args, size_t priority) {
 
+Task *task_int_create(void (*entry)(void *), void *args, size_t priority) {
   Task *t = heap_alloc(sizeof(Task));
   uint8_t *stack = heap_alloc(TASK_STACK_SIZE);
   if (!t || !stack) {
@@ -106,22 +99,37 @@ Task *task_int_create(void (*entry)(void *), void *args, size_t priority) {
   };
 
   t->sp = align_task_stack(t->sp);
-  task_stack_setup(t);
+  scheduler_hal_stack_setup(t);
 
   return t;
 }
 
-TaskHandle task_create(void (*entry)(void *), void *args, size_t priority) {
-  Task *t = task_int_create(entry, args, priority);
-  bool enabled = interrupt_global_save_disable();
-
-  task_int_ready_queue_push(t);
-  task_int_count += 1;
-  interrupt_global_restore(enabled);
-  return (TaskHandle)t;
+bool task_int_register(Task *t) {
+  if (next_task_id > TASK_HANDLE_ID_MASK) {
+    heap_free(t->original_sp);
+    heap_free(t);
+    return false;
+  }
+  t->handle = LOCAL_HANDLE_BITS | next_task_id++;
+  t->next_live = live_tasks;
+  live_tasks = t;
+  task_int_count++;
+  return true;
 }
 
-void task_yield() { asm volatile("ecall" ::: "memory"); }
+TaskHandle task_create(void (*entry)(void *), void *args, size_t priority) {
+  Task *t = task_int_create(entry, args, priority);
+  bool enabled = scheduler_hal_irq_save_disable();
+  TaskHandle handle = TASK_HANDLE_INVALID;
+  if (t && task_int_register(t)) {
+    handle = t->handle;
+    task_int_ready_queue_push(t);
+  }
+  scheduler_hal_irq_restore(enabled);
+  return handle;
+}
+
+void task_yield() { scheduler_hal_yield(); }
 
 extern Task idle_task;
-void task_idle_task_start() { task_stack_setup(&idle_task); }
+void task_idle_task_start() { scheduler_hal_stack_setup(&idle_task); }

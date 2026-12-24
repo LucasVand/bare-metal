@@ -62,3 +62,11 @@ esplib_dep_native = declare_dependency(
   include_directories: esplib_inc,
 )
 subdir('tests')
+
+lp_linker_script = files('lp_linker.ld')
+lp_dep = declare_dependency(
+  sources: scheduler_sources + portable_sources + files('src/entry_lp.c', 'src/alloc/heap.c'),
+  link_with: lp_scheduler_hal,
+  include_directories: [esplib_inc, private_inc],
+  link_args: ['-T', meson.current_source_dir() / 'lp_linker.ld', '-Wl,--gc-sections', '-lclang_rt.builtins'],
+)

@@ -57,3 +57,18 @@ run_target('image-info',
 run_target('nm', command: [nm, '-S', '--size-sort', my_elf])
 run_target('addr2line', command: [addr2line, my_elf])
 run_target('objdump', command: [objdump, my_elf])
+
+lp_elf = executable('lp.elf',
+  sources: ['src/main_lp.c'],
+  dependencies: subproject('esplib').get_variable('lp_dep'),
+  link_depends: subproject('esplib').get_variable('lp_linker_script'),
+  c_args: ['-DESPLIB_LP_CORE', '-Os', '-ffunction-sections', '-fdata-sections'],
+  implicit_include_directories: false,
+)
+
+custom_target('lp_firmware_image',
+  input: lp_elf,
+  output: 'lp.bin',
+  command: [find_program('llvm-objcopy'), '-O', 'binary', '@INPUT@', '@OUTPUT@'],
+  build_by_default: true,
+)

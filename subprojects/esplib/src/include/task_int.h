@@ -28,7 +28,16 @@ typedef struct task_s {
   DoubleLinkedListNode link;
   DoubleLinkedListNode event_link;
   struct event_group_waiter *event_group_waiter;
+  TaskHandle handle;
+  struct task_s *next_live;
 } Task;
+
+extern Task *task_int_current;
+// Registry operations require scheduler interrupts to be masked.
+// Registration takes ownership and frees the task on ID exhaustion.
+bool task_int_register(Task *task);
+Task *task_int_lookup(TaskHandle handle);
+Task *task_int_unregister(TaskHandle handle);
 
 DLL_DEFINE_NODE_OPERATION(peek, Task, link)
 DLL_DEFINE_NODE_OPERATION(pop, Task, link)
@@ -36,7 +45,6 @@ DLL_DEFINE_NODE_OPERATION(peek, Task, event_link)
 DLL_DEFINE_NODE_OPERATION(pop, Task, event_link)
 
 enum {
-  TASK_WAKEUP_INTERRUPT_LINE = 1,
   TASK_PREEMPTIVE_TIME_SLICE_DURATION_MS = 10
 };
 
@@ -45,7 +53,7 @@ void scheduler_entry();
 
 void scheduler_start();
 
-void task_delay_interrupt();
+void task_timer_start(void);
 void task_idle_task_start();
 
 // Scheduler queue operations and cleanup require interrupts to be masked.

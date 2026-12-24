@@ -88,7 +88,7 @@ static EventBits event_group_wait(EventGroup *group, EventBits mask,
     return matched;
   }
 
-  Task *task = task_current_get();
+  Task *task = task_int_current;
   struct event_group_waiter waiter = {
       .mask = mask,
       .wait_all = wait_all,

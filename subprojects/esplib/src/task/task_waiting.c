@@ -1,7 +1,6 @@
 
 #include "collections.h"
-#include "interrupt.h"
-#include "systimer.h"
+#include "scheduler_hal.h"
 #include "task.h"
 #include "task_int.h"
 #include <stdint.h>
@@ -10,7 +9,13 @@ DoubleLinkedListNode task_waiting_queue_head = {
     .next = &task_waiting_queue_head,
     .prev = &task_waiting_queue_head,
 };
-uint64_t task_next_time_slice_end;
+static uint64_t task_next_time_slice_end;
+
+void task_timer_start(void) {
+  task_next_time_slice_end =
+      scheduler_hal_now() +
+      scheduler_hal_ms_to_ticks(TASK_PREEMPTIVE_TIME_SLICE_DURATION_MS);
+}
 
 size_t task_int_waiting_queue_size() {
   return dll_size(&task_waiting_queue_head);
@@ -30,53 +35,45 @@ Task *task_int_waiting_queue_next() {
   return out;
 }
 
-void check_systimer_wake_up_time() {
-  if (systimer_now() >= task_next_time_slice_end) {
+static void schedule_next_alarm(void) {
+  if (scheduler_hal_now() >= task_next_time_slice_end) {
     task_next_time_slice_end +=
-        systimer_ms_to_ticks(TASK_PREEMPTIVE_TIME_SLICE_DURATION_MS);
+        scheduler_hal_ms_to_ticks(TASK_PREEMPTIVE_TIME_SLICE_DURATION_MS);
   }
   Task *next = dll_peek_Task_link(&task_waiting_queue_head);
 
-  if (!next) {
-    systimer_target_oneshot(0, 0, task_next_time_slice_end);
-    return;
+  uint64_t deadline = task_next_time_slice_end;
+  if (next && next->wake_up < deadline) {
+    deadline = next->wake_up;
   }
-
-  if (next->wake_up < task_next_time_slice_end) {
-    systimer_target_oneshot(0, 0, next->wake_up);
-  } else {
-    systimer_target_oneshot(0, 0, task_next_time_slice_end);
-  }
+  scheduler_hal_set_alarm(deadline);
 }
 
 void task_delay_absolute(uint64_t wake_up) {
-  bool enabled = interrupt_global_save_disable();
+  bool enabled = scheduler_hal_irq_save_disable();
 
-  Task *task_current = task_current_get();
+  Task *task_current = task_int_current;
   task_current->wake_up = wake_up;
 
   task_int_waiting_queue_push(task_current);
 
-  check_systimer_wake_up_time();
+  schedule_next_alarm();
 
   task_yield();
-  interrupt_global_restore(enabled);
+  scheduler_hal_irq_restore(enabled);
 }
-void task_delay(uint64_t ticks) { task_delay_absolute(ticks + systimer_now()); }
+void task_delay(uint64_t ticks) {
+  task_delay_absolute(ticks + scheduler_hal_now());
+}
 void task_delay_ms(uint64_t ms) {
-  task_delay_absolute(systimer_ms_to_ticks(ms) + systimer_now());
+  task_delay_absolute(scheduler_hal_ms_to_ticks(ms) + scheduler_hal_now());
 }
 void task_delay_us(uint64_t us) {
-  task_delay_absolute(systimer_us_to_ticks(us) + systimer_now());
-}
-
-void task_delay_interrupt() {
-  systimer_int_clear(SYSTIMER_INT_TARGET0);
-  systimer_int_enable(SYSTIMER_INT_TARGET0);
+  task_delay_absolute(scheduler_hal_us_to_ticks(us) + scheduler_hal_now());
 }
 
 void task_wake_due() {
-  uint64_t now = systimer_now();
+  uint64_t now = scheduler_hal_now();
   Task *task;
   while ((task = dll_peek_Task_link(&task_waiting_queue_head)) &&
          task->wake_up <= now) {
@@ -89,5 +86,5 @@ void task_wake_due() {
     dll_remove(&task->event_link);
     task_int_ready_queue_push(task);
   }
-  check_systimer_wake_up_time();
+  schedule_next_alarm();
 }

@@ -62,12 +62,13 @@ bool irq_register(IRQConfig *config) {
   sem_new(&worker->pending, 0, 1);
 
   Task *task = task_int_create(irq_worker_entry, worker, config->priority);
-  if (!task) {
+  if (!task || !task_int_register(task)) {
     interrupt_global_restore(enabled);
     return false;
   }
   task->status = WAITING;
-  sem_waiting_queue_push(&worker->pending, (TaskHandle)task);
+  dll_push_sorted(&worker->pending.waiting_queue, &task->event_link,
+                  task_cmp_event_link);
 
   interrupt_matrix_route(config->source, config->line);
   interrupt_line_enable(config->line);

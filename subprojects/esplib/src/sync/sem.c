@@ -37,7 +37,7 @@ bool sem_take_timeout(Semaphore *sem, uint64_t timeout_ticks) {
     return false;
   }
 
-  Task *current_task = task_current_get();
+  Task *current_task = task_int_current;
 
   current_task->status = WAITING;
   dll_push_sorted(&sem->waiting_queue, &current_task->event_link,
@@ -86,8 +86,4 @@ bool sem_give(Semaphore *sem) {
 
   interrupt_global_restore(enabled);
   return false;
-}
-void sem_waiting_queue_push(Semaphore *sem, TaskHandle *task) {
-  Task *t = (Task *)task;
-  dll_push_sorted(&sem->waiting_queue, &t->event_link, task_cmp_event_link);
 }

@@ -27,7 +27,6 @@ typedef struct {
 
 void sem_new(Semaphore *sem, uint32_t inital_value, uint32_t max_value);
 
-void sem_waiting_queue_push(Semaphore *sem, TaskHandle *task);
 bool sem_take_timeout(Semaphore *sem, uint64_t timeout_ticks);
 bool sem_take(Semaphore *sem);
 bool sem_take_try(Semaphore *sem);

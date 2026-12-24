@@ -1,7 +1,7 @@
 
 #include "interrupt.h"
 #include "interrupt_int.h"
-#include "task_int.h"
+#include "scheduler_hal.h"
 #include <stdint.h>
 
 extern uint32_t __vector_table;
@@ -11,8 +11,7 @@ void common_c_int_handler(uint32_t cause, bool is_synchronous) {
   if (is_synchronous) {
     return;
   }
-  if (cause == 1) {
-    task_delay_interrupt();
+  if (scheduler_hal_handle_irq(cause)) {
     return;
   }
 

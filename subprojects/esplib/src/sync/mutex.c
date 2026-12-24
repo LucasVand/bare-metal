@@ -10,7 +10,7 @@ void mutex_new(Mutex *mut, void *data) {
     return;
   }
   *mut = (Mutex){.data = data,
-                 .held = NULL,
+                 .held = TASK_HANDLE_INVALID,
                  .held_count = 0,
                  .waiting_queue = (DoubleLinkedListNode){0}};
   dll_new(&mut->waiting_queue);
@@ -35,8 +35,8 @@ bool mutex_take_timeout(Mutex *mut, void **out, uint64_t timeout) {
     interrupt_global_restore(enabled);
     return true;
   }
-  Task *current_task = task_current_get();
-  if (mut->held == current_task) {
+  Task *current_task = task_int_current;
+  if (mut->held == task_current_get()) {
     mutex_lock(mut);
     interrupt_global_restore(enabled);
     return true;
@@ -86,7 +86,7 @@ bool mutex_release(Mutex *mut) {
     if (!dll_is_empty(&mut->waiting_queue)) {
       Task *next = mutex_next_task(mut);
 
-      mut->held = next;
+      mut->held = next->handle;
       mut->held_count = 1;
 
       next->status = READY;
@@ -96,7 +96,7 @@ bool mutex_release(Mutex *mut) {
       task_int_ready_queue_push(next);
 
     } else {
-      mut->held = NULL;
+      mut->held = TASK_HANDLE_INVALID;
       mut->held_count = 0;
     }
   }
@@ -105,5 +105,5 @@ bool mutex_release(Mutex *mut) {
   return true;
 }
 
-bool mutex_is_locked(const Mutex *mut) { return mut->held != NULL; }
+bool mutex_is_locked(const Mutex *mut) { return mut->held != TASK_HANDLE_INVALID; }
 TaskHandle mutex_get_owner(const Mutex *mut) { return mut->held; }

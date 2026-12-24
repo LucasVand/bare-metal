@@ -1,5 +1,6 @@
+#include "alloc.h"
 #include "collections.h"
-#include "interrupt.h"
+#include "scheduler_hal.h"
 #include "task.h"
 #include "task_int.h"
 
@@ -10,14 +11,18 @@ static DoubleLinkedListNode task_deleted_queue_head = {
 extern size_t task_int_count;
 
 void task_cancel(TaskHandle handle) {
-  bool enabled = interrupt_global_save_disable();
+  bool enabled = scheduler_hal_irq_save_disable();
 
-  Task *task = (Task *)handle;
+  Task *task = task_int_unregister(handle);
+  if (!task) {
+    scheduler_hal_irq_restore(enabled);
+    return;
+  }
   task->status = CANCELLED;
   dll_remove(&task->event_link);
   dll_remove(&task->link);
   dll_push(&task_deleted_queue_head, &task->link);
-  interrupt_global_restore(enabled);
+  scheduler_hal_irq_restore(enabled);
 }
 
 static void task_int_free(Task *task) {

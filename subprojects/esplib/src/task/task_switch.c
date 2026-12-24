@@ -1,17 +1,14 @@
-
-#include "systimer.h"
+#include "scheduler_hal.h"
 #include "task.h"
 #include "task_int.h"
 #include <stdint.h>
 
 extern uint32_t *scheduler_entry_sp;
 
-extern Task *task_int_current;
-
 static void idle_entry(void *arg) {
   (void)arg;
   for (;;) {
-    asm volatile("wfi" ::: "memory");
+    scheduler_hal_idle();
   }
 }
 

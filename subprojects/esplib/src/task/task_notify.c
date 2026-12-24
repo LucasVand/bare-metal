@@ -1,4 +1,4 @@
-#include "interrupt/interrupt_hal.h"
+#include "scheduler_hal.h"
 #include "task.h"
 #include "task_int.h"
 
@@ -10,10 +10,10 @@ typedef enum {
 
 static bool task_notify_update(TaskHandle handle, uint32_t bits,
                                NotifyOperation operation) {
-  bool enabled = interrupt_global_save_disable();
-  Task *task = handle;
+  bool enabled = scheduler_hal_irq_save_disable();
+  Task *task = task_int_lookup(handle);
   if (!task || task->status == CANCELLED || task->status == __IDLE_TASK) {
-    interrupt_global_restore(enabled);
+    scheduler_hal_irq_restore(enabled);
     return false;
   }
 
@@ -37,7 +37,7 @@ static bool task_notify_update(TaskHandle handle, uint32_t bits,
     task_int_ready_queue_push(task);
   }
 
-  interrupt_global_restore(enabled);
+  scheduler_hal_irq_restore(enabled);
   return true;
 }
 
@@ -57,10 +57,10 @@ bool task_notify_wait(uint32_t *out_bits) {
   return task_notify_wait_timeout(out_bits, TASK_WAIT_FOREVER);
 }
 bool task_notify_wait_timeout(uint32_t *out_bits, uint64_t timeout_ticks) {
-  bool enabled = interrupt_global_save_disable();
-  Task *task = task_current_get();
+  bool enabled = scheduler_hal_irq_save_disable();
+  Task *task = task_int_current;
   if (!task) {
-    interrupt_global_restore(enabled);
+    scheduler_hal_irq_restore(enabled);
     return false;
   }
 
@@ -89,6 +89,6 @@ bool task_notify_wait_timeout(uint32_t *out_bits, uint64_t timeout_ticks) {
     task->notification_pending = false;
   }
 
-  interrupt_global_restore(enabled);
+  scheduler_hal_irq_restore(enabled);
   return received;
 }

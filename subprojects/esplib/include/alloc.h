@@ -1,17 +1,6 @@
 #pragma once
 
-#include <stdbool.h>
-#include <stddef.h>
-
-// Allocator abstraction
-typedef struct {
-  void *ctx;
-
-  void *(*alloc)(void *ctx, size_t size);
-  bool (*free)(void *ctx, void *ptr);
-} Allocator;
-
-extern const Allocator HEAP_ALLOCATOR;
+#include "heap.h"
 
 #define DEFINE_TO_ALLOCATOR(Name, Type, Alloc, Free)                           \
   static inline void *Name##_alloc_wrapper(void *ctx, size_t size) {           \
@@ -97,10 +86,3 @@ void arena_reset(ArenaAllocator *arena);
 bool arena_destroy(ArenaAllocator *arena);
 
 Allocator arena_to_allocator(ArenaAllocator *arena);
-
-// Global heap
-void heap_start();
-
-void *heap_alloc(size_t size);
-
-bool heap_free(void *ptr);
