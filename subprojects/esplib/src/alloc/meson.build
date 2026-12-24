@@ -3,5 +3,4 @@ portable_sources += files([
   'alloc_fit_first.c',
   'alloc_arena.c',
 ])
-sources += files(['heap.c'])
-
+shared_sources += files(['heap.c'])

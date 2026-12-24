@@ -28,6 +28,11 @@ SECTIONS {
   } > lp_iram
   ASSERT(lp_start == ORIGIN(lp_iram), "Place lp_start first in .lp_entry")
 
+  /* HP can reference these functions even if LP code never calls them. */
+  .lp_exports : {
+    KEEP(*(.lp_exports))
+  } > lp_iram
+
   .rodata : {
     *(.rodata .rodata.* .gnu.linkonce.r.*)
     . = ALIGN(4);

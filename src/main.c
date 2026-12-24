@@ -1,7 +1,6 @@
 #include "cores/lp_core.h"
 #include "interrupt.h"
 #include "interrupt/interrupt_hal.h"
-#include "shared.h"
 #include "stdio.h"
 #include "sync.h"
 #include "systimer.h"
@@ -9,6 +8,13 @@
 #include <stdint.h>
 
 TaskHandle main_handle;
+
+LPSHARED volatile uint32_t lp_change;
+
+LPRAM void lp_main(void *arg) {
+  (void)arg;
+  lp_change = 100;
+}
 
 void say(void *arg) {
   uint64_t now = systimer_now_ms();

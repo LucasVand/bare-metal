@@ -1,4 +1,3 @@
-
-sources += files([
+hp_sources += files([
   'printf.c',
 ])

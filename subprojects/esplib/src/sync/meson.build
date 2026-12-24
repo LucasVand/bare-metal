@@ -1,4 +1,4 @@
-sources += files([
+shared_sources += files([
   'event_group.c',
   'mutex.c',
   'sem.c',

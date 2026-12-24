@@ -2,6 +2,15 @@
 
 #include <stdbool.h>
 
+// Mark a non-static function definition for LP execution. The HP link
+// replaces its weak copy with the address exported by the LP firmware.
+// Pass that address to task_create_lp(), never call it directly from HP.
+#ifdef ESPLIB_LP_CORE
+#define LPRAM __attribute__((section(".lp_exports"), used, noinline))
+#else
+#define LPRAM __attribute__((section(".lp_discard"), weak, noinline))
+#endif
+
 // Use the same shared declarations and layout in both firmware builds.
 // NOLOAD storage must be initialized explicitly by its owner.
 #define LPSHARED __attribute__((section(".lp_shared"), used, aligned(4)))

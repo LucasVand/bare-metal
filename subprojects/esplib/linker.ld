@@ -11,6 +11,8 @@ MEMORY {
 }
 
 SECTIONS {
+  /DISCARD/ : { *(.lp_discard) }
+
   .text : {
     *(.literal .text .literal.* .text.*)
     . = ALIGN(4);
