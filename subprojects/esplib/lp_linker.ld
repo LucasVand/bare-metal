@@ -4,7 +4,9 @@ ENTRY(lp_start)
 MEMORY {
   vectors (rx) : ORIGIN = 0x50000000, LENGTH = 0x80
   lp_iram (rx) : ORIGIN = 0x50000080, LENGTH = 8K - 0x80
-  lp_dram (rw) : ORIGIN = 0x50002000, LENGTH = 8K - 1K - 256
+  lp_dram (rw) : ORIGIN = 0x50002000, LENGTH = 8K - 1K - 256 - 8
+  queue_state (rw) : ORIGIN = 0x50003AF8, LENGTH = 8
+  commands (rw) : ORIGIN = 0x4086E290, LENGTH = 896
   shared  (rw) : ORIGIN = 0x50003B00, LENGTH = 256
   stack   (rw) : ORIGIN = 0x50003C00, LENGTH = 1K
 }
@@ -54,7 +56,15 @@ SECTIONS {
   __heap_end = ORIGIN(lp_dram) + LENGTH(lp_dram);
   ASSERT(__heap_start + 16 <= __heap_end, "No room for LP heap")
 
+  .hp_commands ORIGIN(commands) (NOLOAD) : {
+    KEEP(*(.hp_commands))
+  } > commands
+
   /* Use one shared struct with the same layout on both CPUs. */
+  .queue_state ORIGIN(queue_state) (NOLOAD) : {
+    KEEP(*(.queue_state))
+  } > queue_state
+
   .lp_shared ORIGIN(shared) (NOLOAD) : {
     __lp_shared_start = .;
     KEEP(*(.lp_shared .lp_shared.*))

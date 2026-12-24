@@ -111,11 +111,6 @@
 #define LP_PERI_IO_CLOCK_ENABLE (1u << 27)
 #define LP_AON_GPIO_MUX 0x600b1028u
 #define LP_AON_GPIO_HOLD 0x600b102cu
-#define PMU_PAD_HOLD_ALL 0x600b00e4u
-#define PMU_LP_PAD_HOLD_SET (1u << 28)
-#define PMU_LP_PAD_HOLD_CLEAR (1u << 29)
-#define PMU_HP_PAD_HOLD_SET (1u << 30)
-#define PMU_HP_PAD_HOLD_CLEAR (1u << 31)
 #define USB_SERIAL_JTAG_CONF0 0x6000f018u
 #define USB_PAD_PULL_OVERRIDE (1u << 8)
 #define USB_DP_PULLUP (1u << 9)

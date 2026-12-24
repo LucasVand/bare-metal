@@ -6,6 +6,7 @@
 #include "sys_start.h"
 #include "systimer.h"
 #include "task_int.h"
+#include "task_cross_core.h"
 #include "timg.h"
 #include <stddef.h>
 
@@ -18,6 +19,7 @@ void call_start_cpu0(void) {
   systimer_init();
   interrupt_start();
   heap_start();
+  task_cross_core_init();
 
   rwdt_unlock();
   RTC_WDT->wdtconfig0.bits.en = 0;

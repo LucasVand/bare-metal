@@ -1,5 +1,6 @@
 #include "gpio/gpio_hal.h"
 #include "gpio_regs.h"
+#include "pmu_hal.h"
 #include "interrupt/interrupt_hal.h"
 
 enum {
@@ -353,13 +354,7 @@ bool gpio_hal_pad_hold(unsigned pin, bool hold) {
 }
 
 void gpio_hal_pad_hold_all(bool lp, bool hold) {
-  if (lp) {
-    GPIO_MMIO(PMU_PAD_HOLD_ALL) =
-        hold ? PMU_LP_PAD_HOLD_SET : PMU_LP_PAD_HOLD_CLEAR;
-  } else {
-    GPIO_MMIO(PMU_PAD_HOLD_ALL) =
-        hold ? PMU_HP_PAD_HOLD_SET : PMU_HP_PAD_HOLD_CLEAR;
-  }
+  pmu_hal_pad_hold_all(lp, hold);
 }
 
 static const uintptr_t date_registers[] = {

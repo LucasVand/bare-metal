@@ -20,9 +20,15 @@ typedef enum {
   __IDLE_TASK = 3
 } task_status_t;
 
-// Returns TASK_HANDLE_INVALID on allocation failure or ID exhaustion.
+// Create on the calling core. Zero indicates failure.
 TaskHandle task_create(void (*entry)(void *), void *args, size_t priority);
-// Unknown, foreign and previously cancelled handles are ignored.
+
+// Local targets behave like task_create. Remote targets return a handle on
+// enqueue, not confirmation of allocation. The destination scheduler must run.
+// Use an entry linked for that core and keep args accessible until completion.
+TaskHandle task_create_hp(void (*entry)(void *), void *args, size_t priority);
+TaskHandle task_create_lp(void (*entry)(void *), void *args, size_t priority);
+
 void task_cancel(TaskHandle handle);
 
 bool task_notify_set(TaskHandle handle, uint32_t bits);

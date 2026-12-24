@@ -36,6 +36,8 @@ extern Task *task_int_current;
 // Registry operations require scheduler interrupts to be masked.
 // Registration takes ownership and frees the task on ID exhaustion.
 bool task_int_register(Task *task);
+// Link a new task with a unique handle reserved by its creator.
+void task_int_register_handle(Task *task, TaskHandle handle);
 Task *task_int_lookup(TaskHandle handle);
 Task *task_int_unregister(TaskHandle handle);
 
@@ -48,7 +50,7 @@ enum {
   TASK_PREEMPTIVE_TIME_SLICE_DURATION_MS = 10
 };
 
-/// Starts the scheduler, will exit after all tasks are completed
+// HP exits after the last task. LP idles to accept cross-core work.
 void scheduler_entry();
 
 void scheduler_start();

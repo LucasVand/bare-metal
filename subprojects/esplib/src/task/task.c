@@ -3,6 +3,7 @@
 #include "collections.h"
 #include "scheduler_hal.h"
 #include "task_int.h"
+#include "task_cross_core.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -79,6 +80,9 @@ Task *task_int_ready_queue_next() {
 }
 
 Task *task_int_create(void (*entry)(void *), void *args, size_t priority) {
+  if (!entry) {
+    return NULL;
+  }
   Task *t = heap_alloc(sizeof(Task));
   uint8_t *stack = heap_alloc(TASK_STACK_SIZE);
   if (!t || !stack) {
@@ -110,11 +114,15 @@ bool task_int_register(Task *t) {
     heap_free(t);
     return false;
   }
-  t->handle = LOCAL_HANDLE_BITS | next_task_id++;
+  task_int_register_handle(t, LOCAL_HANDLE_BITS | next_task_id++);
+  return true;
+}
+
+void task_int_register_handle(Task *t, TaskHandle handle) {
+  t->handle = handle;
   t->next_live = live_tasks;
   live_tasks = t;
   task_int_count++;
-  return true;
 }
 
 TaskHandle task_create(void (*entry)(void *), void *args, size_t priority) {
@@ -127,6 +135,42 @@ TaskHandle task_create(void (*entry)(void *), void *args, size_t priority) {
   }
   scheduler_hal_irq_restore(enabled);
   return handle;
+}
+
+static TaskHandle create_on_core(TaskHandle target, void (*entry)(void *),
+                                 void *args, size_t priority) {
+  if (target == (LOCAL_HANDLE_BITS & TASK_HANDLE_TARGET_LP)) {
+    return task_create(entry, args, priority);
+  }
+
+  // Share the creator's ID sequence with local tasks. Commit the ID only
+  // after enqueue succeeds, while local interrupts are still masked.
+  bool enabled = scheduler_hal_irq_save_disable();
+  TaskHandle handle = TASK_HANDLE_INVALID;
+  if (next_task_id <= TASK_HANDLE_ID_MASK) {
+    TaskCommand cmd = {
+        .type = TASK_CMD_CREATE,
+        .handle = target | (LOCAL_HANDLE_BITS & TASK_HANDLE_CREATOR_LP) |
+                  next_task_id,
+        .entry = entry,
+        .arg = args,
+        .priority = priority,
+    };
+    if (task_cross_core_send(cmd)) {
+      handle = cmd.handle;
+      next_task_id++;
+    }
+  }
+  scheduler_hal_irq_restore(enabled);
+  return handle;
+}
+
+TaskHandle task_create_hp(void (*entry)(void *), void *args, size_t priority) {
+  return create_on_core(0, entry, args, priority);
+}
+
+TaskHandle task_create_lp(void (*entry)(void *), void *args, size_t priority) {
+  return create_on_core(TASK_HANDLE_TARGET_LP, entry, args, priority);
 }
 
 void task_yield() { scheduler_hal_yield(); }

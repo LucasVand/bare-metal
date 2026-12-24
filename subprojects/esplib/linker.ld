@@ -2,8 +2,11 @@
 ENTRY(call_start_cpu0)
 
 MEMORY {
+  queue_state (rw) : ORIGIN = 0x50003AF8, LENGTH = 8
+  commands (rw) : ORIGIN = 0x4086E290, LENGTH = 896
+  shared (rw) : ORIGIN = 0x50003B00, LENGTH = 256
   sram_1 (RX) : ORIGIN = 0x40800000, LENGTH = 0x30000
-  sram_2 (RW) : ORIGIN = 0x40830000, LENGTH = 0x50000
+  sram_2 (RW) : ORIGIN = 0x40830000, LENGTH = 0x4086E290 - 0x40830000
 }
 
 SECTIONS {
@@ -39,8 +42,24 @@ SECTIONS {
   __bss_start = __vbss_start; 
   __bss_size = __vbss_end - __vbss_start;
 
+  .hp_commands ORIGIN(commands) (NOLOAD) : {
+    KEEP(*(.hp_commands))
+  } > commands
+
+  /* Use one shared struct with the same layout on both CPUs. */
+  .queue_state ORIGIN(queue_state) (NOLOAD) : {
+    KEEP(*(.queue_state))
+  } > queue_state
+
+  .lp_shared ORIGIN(shared) (NOLOAD) : {
+    __lp_shared_start = .;
+    KEEP(*(.lp_shared .lp_shared.*))
+    . = ALIGN(4);
+    __lp_shared_end = .;
+  } > shared
+
   __heap_start = ALIGN(__vbss_end, 16);
-  __heap_end = 0x4086E610;
+  __heap_end = ORIGIN(commands);
   ASSERT(__heap_start < __heap_end, "No RAM left for heap")
 }
 
