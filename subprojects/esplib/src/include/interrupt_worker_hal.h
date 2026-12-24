@@ -12,4 +12,5 @@
 // Return IRQ_WORKER_COUNT for an unsupported or unavailable configuration.
 uint32_t irq_hal_slot(const IRQConfig *config);
 void irq_hal_enable(const IRQConfig *config);
+void irq_hal_disable(const IRQConfig *config);
 void irq_hal_ack(const IRQConfig *config);

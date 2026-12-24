@@ -28,6 +28,8 @@ uint32_t irq_hal_slot(const IRQConfig *config) {
 // The scheduler enables the shared vector. Each driver enables and clears
 // its own peripheral interrupt via its device registers.
 void irq_hal_enable(const IRQConfig *config) { (void)config; }
+// Keep vector 30 enabled for the scheduler and the other peripherals.
+void irq_hal_disable(const IRQConfig *config) { (void)config; }
 void irq_hal_ack(const IRQConfig *config) { (void)config; }
 
 extern void lp_scheduler_external_irq(void);

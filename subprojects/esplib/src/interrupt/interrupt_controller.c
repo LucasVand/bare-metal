@@ -38,7 +38,7 @@ bool irq_register(IRQConfig *config) {
     interrupt_global_restore(enabled);
     return false;
   }
-  worker->config = *config;
+  *worker = (IRQWorker){.config = *config};
   sem_new(&worker->pending, 0, 1);
 
   Task *task = task_int_create(irq_worker_entry, worker, config->priority);
@@ -47,6 +47,7 @@ bool irq_register(IRQConfig *config) {
     interrupt_global_restore(enabled);
     return false;
   }
+  worker->task = task->handle;
   task->status = WAITING;
   dll_push_sorted(&worker->pending.waiting_queue, &task->event_link,
                   task_cmp_event_link);
@@ -57,12 +58,42 @@ bool irq_register(IRQConfig *config) {
   return true;
 }
 
+bool irq_unregister(interrupt_source_t source) {
+  bool enabled = interrupt_global_save_disable();
+  bool removed = false;
+  for (uint32_t slot = 0; slot < IRQ_WORKER_COUNT; ++slot) {
+    IRQWorker *worker = irq_workers[slot];
+    if (!worker || worker->config.source != source) {
+      continue;
+    }
+
+    // Only this worker waits on its private semaphore. A handler blocked
+    // elsewhere is still busy, even though its task is also WAITING.
+    if (worker->acknowledging || worker->pending.counter ||
+        dll_is_empty(&worker->pending.waiting_queue)) {
+      break;
+    }
+
+    irq_hal_disable(&worker->config);
+    irq_workers[slot] = NULL;
+    // Cancellation unlinks the waiter before its semaphore is freed.
+    task_cancel(worker->task);
+    heap_free(worker);
+    removed = true;
+    break;
+  }
+  interrupt_global_restore(enabled);
+  return removed;
+}
+
 bool irq_handle_interrupt(uint32_t slot) {
   if (slot >= IRQ_WORKER_COUNT || !irq_workers[slot]) {
     return false;
   }
   IRQWorker *worker = irq_workers[slot];
+  worker->acknowledging = true;
   worker->config.ack(worker->config.arg);
+  worker->acknowledging = false;
   irq_hal_ack(&worker->config);
   sem_give(&worker->pending);
   return true;

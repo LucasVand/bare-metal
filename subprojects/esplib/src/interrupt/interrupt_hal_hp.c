@@ -27,6 +27,12 @@ void irq_hal_ack(const IRQConfig *config) {
   }
 }
 
+void irq_hal_disable(const IRQConfig *config) {
+  interrupt_line_disable(config->line);
+  interrupt_matrix_route(config->source, INTERRUPT_LINE_DISABLED);
+  irq_hal_ack(config);
+}
+
 void common_c_int_handler(uint32_t cause, bool synchronous) {
   if (!synchronous && !scheduler_hal_handle_irq(cause) && cause >= 2) {
     irq_handle_interrupt(cause - 2);
