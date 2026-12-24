@@ -42,6 +42,9 @@ uint32_t *scheduler_interrupt_next_task(void) {
 #ifndef ESPLIB_LP_CORE
   hp_core_handle_sleep_request();
 #else
+  if (__lp_stop_request == 1) {
+    lp_core_stop();
+  }
   if (__lp_sleep_request == 1) {
     lp_core_sleep();
   }

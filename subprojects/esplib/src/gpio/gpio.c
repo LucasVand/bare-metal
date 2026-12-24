@@ -13,8 +13,12 @@ static bool mode_valid(GpioMode mode) {
          mode == GPIO_MODE_INPUT_OUTPUT_OPEN_DRAIN;
 }
 
+static bool pins_valid(GpioPinMask pins) {
+  return pins && !(pins & ~GPIO_HAL_PIN_MASK);
+}
+
 bool gpio_configure(const GpioConfig *config) {
-  if (!config || !config->pin_mask || (config->pin_mask & ~GPIO_HAL_PIN_MASK) ||
+  if (!config || !pins_valid(config->pin_mask) ||
       !mode_valid(config->mode) || (unsigned)config->pull > GPIO_PULL_BOTH ||
       (unsigned)config->drive > GPIO_DRIVE_40MA ||
       (unsigned)config->interrupt > GPIO_INTERRUPT_HIGH) {
@@ -51,7 +55,7 @@ bool gpio_configure(const GpioConfig *config) {
   if (pins & GPIO_HAL_LP_PIN_MASK) {
     gpio_hal_lp_select(pins, false);
   }
-  if (pins & ((1u << 12) | (1u << 13))) {
+  if (pins & (GPIO_MASK_12 | GPIO_MASK_13)) {
     gpio_hal_usb_pullup(true, false);
     gpio_hal_usb_pad_enable(false);
   }
@@ -70,41 +74,54 @@ bool gpio_configure(const GpioConfig *config) {
   return true;
 }
 
-bool gpio_set_level(unsigned pin, bool high) {
-  if (pin >= GPIO_HAL_PIN_COUNT) {
+bool gpio_set_level(GpioPinMask pin_mask, bool high) {
+  if (!pins_valid(pin_mask)) {
     return false;
   }
-  gpio_hal_write(1u << pin, high);
+  gpio_hal_write(pin_mask, high);
   return true;
 }
 
-bool gpio_get_level(unsigned pin, bool *high) {
-  if (pin >= GPIO_HAL_PIN_COUNT || !high) {
+bool gpio_get_level(GpioPinMask pin_mask, bool *high) {
+  if (!high || !pins_valid(pin_mask) || (pin_mask & (pin_mask - 1u))) {
     return false;
   }
-  *high = (gpio_hal_read_inputs() & (1u << pin)) != 0;
+  *high = (gpio_hal_read_inputs() & pin_mask) != 0;
   return true;
 }
 
-bool gpio_toggle_level(unsigned pin) {
-  if (pin >= GPIO_HAL_PIN_COUNT) {
+bool gpio_toggle_level(GpioPinMask pin_mask) {
+  if (!pins_valid(pin_mask)) {
     return false;
   }
-  uint32_t mask = 1u << pin;
   bool enabled = interrupt_global_save_disable();
-  gpio_hal_write(mask, (gpio_hal_read_output_latch() & mask) == 0);
+  uint32_t high = gpio_hal_read_output_latch() & pin_mask;
+  if (high) {
+    gpio_hal_write(high, false);
+  }
+  if (high != pin_mask) {
+    gpio_hal_write(pin_mask ^ high, true);
+  }
   interrupt_global_restore(enabled);
   return true;
 }
 
-bool gpio_interrupt_enable(unsigned pin, bool enable) {
-  return gpio_hal_cpu_interrupt_enable(pin, enable);
+bool gpio_interrupt_enable(GpioPinMask pin_mask, bool enable) {
+  if (!pins_valid(pin_mask)) {
+    return false;
+  }
+  for (uint32_t pins = pin_mask; pins; pins &= pins - 1u) {
+    if (!gpio_hal_cpu_interrupt_enable((unsigned)__builtin_ctz(pins), enable)) {
+      return false;
+    }
+  }
+  return true;
 }
 
-uint32_t gpio_interrupt_pending(void) {
+GpioPinMask gpio_interrupt_pending(void) {
   return gpio_hal_cpu_interrupt_status();
 }
 
-void gpio_interrupt_clear(uint32_t pin_mask) {
+void gpio_interrupt_clear(GpioPinMask pin_mask) {
   gpio_hal_interrupt_clear(pin_mask);
 }

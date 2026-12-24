@@ -1,7 +1,6 @@
 #include "cores/hp_core.h"
 #include "pmu_hal.h"
 #include "wakeup_int.h"
-#include "rtc_timer.h"
 #include "scheduler_hal.h"
 #include <stdatomic.h>
 
@@ -43,17 +42,8 @@ bool hp_core_stop(void) { return request_sleep(HP_DEEP); }
 
 bool hp_core_start(void) {
   atomic_store(&control.pending, 0);
-  uint64_t start = rtc_timer_now();
-  // Retry if the first trigger raced the PMU sleep request.
-  while (!hp_core_is_running()) {
+  if (!hp_core_is_running()) {
     pmu_hal_wake_hp();
-    uint64_t sent = rtc_timer_now();
-    if (((sent - start) & RTC_TIMER_MASK) >= rtc_timer_ticks(100, 1000)) {
-      return hp_core_is_running();
-    }
-    while (!hp_core_is_running() &&
-           ((rtc_timer_now() - sent) & RTC_TIMER_MASK) < rtc_timer_ticks(1, 1000)) {
-    }
   }
   return true;
 }

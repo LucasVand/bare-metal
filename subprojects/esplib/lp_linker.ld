@@ -56,6 +56,8 @@ SECTIONS {
   .lp_boot (NOLOAD) : {
     __lp_sleep_request = .;
     . += 4;
+    __lp_stop_request = .;
+    . += 4;
     __lp_boot_status = .;
     . += 4;
   } > lp_ram

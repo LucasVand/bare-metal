@@ -9,7 +9,7 @@
 #include "task_int.h"
 
 extern uint8_t __bss_start[], __bss_end[];
-extern void lp_main(void *arg);
+extern void lp_main(void *arg) __attribute__((weak));
 
 // Reset enters at 0x50000080. Establish the ABI before any C prologue.
 // The HP loader has already copied the initialized data into LP SRAM.
@@ -27,7 +27,9 @@ __attribute__((naked, section(".lp_entry"), noreturn)) void lp_start(void) {
 static void lp_first_task(void *arg) {
   asm volatile("fence rw, w" ::: "memory");
   __lp_boot_status = LP_BOOT_READY;
-  lp_main(arg);
+  if (lp_main) {
+    lp_main(arg);
+  }
 }
 
 __attribute__((used, noreturn)) static void lp_start_c(void) {
@@ -58,6 +60,10 @@ bool lp_core_sleep(void) {
   __lp_boot_status = LP_BOOT_SLEEPING;
   asm volatile("fence w, w" ::: "memory");
   __lp_sleep_request = 0;
+  asm volatile("fence w, r" ::: "memory");
+  if (__lp_stop_request == 1) {
+    lp_core_stop();
+  }
   wakeup_capture_hp();
   pmu_hal_lp_request_sleep();
   // The PMU can take several cycles to gate the CPU clock. Do not run
@@ -69,6 +75,9 @@ bool lp_core_sleep(void) {
   pmu_hal_lp_sleep_configure(true, true);
   pmu_hal_lp_set_wakeup_sources(sources);
   asm volatile("fence iorw, iorw" ::: "memory");
+  if (__lp_stop_request == 1) {
+    lp_core_stop();
+  }
   __lp_boot_status = LP_BOOT_READY;
   scheduler_hal_irq_restore(enabled);
   return true;
@@ -81,8 +90,11 @@ _Noreturn void lp_core_stop(void) {
   pmu_hal_lp_sleep_configure(true, true);
   rtc_timer_disable(RTC_TIMER_LP);
   asm volatile("fence iorw, iorw" ::: "memory");
-  __lp_boot_status = LP_BOOT_STOPPED;
   wakeup_capture_hp();
+  __lp_sleep_request = 0;
+  __lp_stop_request = 0;
+  asm volatile("fence w, w" ::: "memory");
+  __lp_boot_status = LP_BOOT_STOPPED;
   pmu_hal_lp_request_sleep();
   for (;;) {
     scheduler_hal_idle();

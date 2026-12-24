@@ -7,6 +7,7 @@
 // Retained LP SRAM. A remote request must never overwrite a concurrent
 // acknowledgement, shutdown or boot failure from LP.
 extern volatile uint32_t __lp_sleep_request;
+extern volatile uint32_t __lp_stop_request;
 extern volatile uint32_t __lp_boot_status;
 // Tagged values distinguish the handshake from uninitialized retained memory.
 enum {
