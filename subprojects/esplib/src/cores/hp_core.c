@@ -1,0 +1,156 @@
+#include "cores/hp_core.h"
+#include "pmu_hal.h"
+#include "wakeup_int.h"
+#include "rtc_timer.h"
+#include "scheduler_hal.h"
+#include <stdatomic.h>
+
+enum { HP_AWAKE, HP_LIGHT, HP_DEEP };
+
+// Both CPUs access these words with aligned loads/stores only. They must
+// remain accessible while HP SRAM and the command queues are offline.
+static struct {
+  _Atomic uint32_t pending;
+  _Atomic uint32_t sleeping;
+} control __attribute__((section(".hp_control"), used));
+
+HpCoreStatus hp_core_get_status(void) {
+  uint32_t mode = atomic_load(&control.sleeping);
+  return (HpCoreStatus){
+      .wakeup_sources = pmu_hal_hp_wakeup_sources(),
+      .wakeup_cause = hp_core_get_wakeup_cause(),
+      .reject_cause = pmu_hal_hp_reject_cause(),
+      .sleep_pending = atomic_load(&control.pending),
+      .sleeping = mode != HP_AWAKE,
+      .deep_sleep = mode == HP_DEEP,
+  };
+}
+
+bool hp_core_is_running(void) { return !atomic_load(&control.sleeping); }
+
+#ifdef ESPLIB_LP_CORE
+static bool request_sleep(uint32_t mode) {
+  uint32_t active = atomic_load(&control.sleeping);
+  if (active != HP_AWAKE) {
+    return active == mode;
+  }
+  atomic_store(&control.pending, mode);
+  return true;
+}
+
+bool hp_core_sleep(void) { return request_sleep(HP_LIGHT); }
+bool hp_core_stop(void) { return request_sleep(HP_DEEP); }
+
+bool hp_core_start(void) {
+  atomic_store(&control.pending, 0);
+  uint64_t start = rtc_timer_now();
+  // Retry if the first trigger raced the PMU sleep request.
+  while (!hp_core_is_running()) {
+    pmu_hal_wake_hp();
+    uint64_t sent = rtc_timer_now();
+    if (((sent - start) & RTC_TIMER_MASK) >= rtc_timer_ticks(100, 1000)) {
+      return hp_core_is_running();
+    }
+    while (!hp_core_is_running() &&
+           ((rtc_timer_now() - sent) & RTC_TIMER_MASK) < rtc_timer_ticks(1, 1000)) {
+    }
+  }
+  return true;
+}
+#else
+#include "cores/lp_core.h"
+#include "hp_core_int.h"
+
+void hp_core_init(void) {
+  atomic_store(&control.pending, 0);
+  atomic_store(&control.sleeping, 0);
+}
+
+bool hp_core_start(void) {
+  atomic_store(&control.pending, 0);
+  return true;
+}
+
+static bool sleep_hp(uint32_t mode, bool remote) {
+  bool deep = mode == HP_DEEP;
+  uint32_t wake = pmu_hal_hp_wakeup_sources();
+  uint32_t sources = wake & ~PMU_HP_WAKE_LP;
+  if (deep) {
+    sources &= PMU_HP_WAKE_GPIO | PMU_HP_WAKE_BEACON | PMU_HP_WAKE_TIMER;
+  }
+  if (lp_core_is_running() && !lp_core_get_status().sleep_pending) {
+    sources |= PMU_HP_WAKE_LP;
+  } else if (!sources) {
+    atomic_store(&control.pending, 0);
+    return false;
+  }
+  if (!pmu_hal_hp_retention_safe()) {
+    atomic_store(&control.pending, 0);
+    return false;
+  }
+
+  atomic_store(&control.sleeping, mode);
+  if (remote && atomic_load(&control.pending) != mode) {
+    atomic_store(&control.sleeping, 0);
+    return false;
+  }
+  atomic_store(&control.pending, 0);
+  uint32_t sys = PMU_HP_SLEEP_SYS_CTRL;
+  uint32_t reject = PMU_HP_REJECT_CONFIG;
+  uint32_t power = PMU_HP_SLEEP_DIG_POWER;
+  // ROM uses STORE9 bit 0 to select the deep-sleep boot path.
+  bool sleep_bit = wakeup_set_rom_sleep_mode(deep);
+  if (deep) {
+    PMU_HP_SLEEP_DIG_POWER = power | PMU_HP_SLEEP_PD_MEMORY |
+        PMU_HP_SLEEP_PD_CPU | PMU_HP_SLEEP_PD_AON | PMU_HP_SLEEP_PD_TOP |
+        PMU_HP_SLEEP_PD_MODEM;
+    PMU_HP_SLEEP_SYS_CTRL = (sys & ~PMU_HP_SLEEP_CPU_STALL) |
+        PMU_HP_SLEEP_PAD_SELECT | PMU_HP_SLEEP_PAUSE_WDT;
+  } else {
+    PMU_HP_SLEEP_SYS_CTRL = sys | PMU_HP_SLEEP_CPU_STALL | PMU_HP_SLEEP_PAUSE_WDT;
+  }
+  pmu_hal_hp_set_wakeup_sources(sources);
+  uint32_t active_reject = (reject & (1u << 31)) ? reject : 0;
+  pmu_hal_hp_set_reject_sources(sources | active_reject);
+  PMU_HP_INT_CLEAR = PMU_HP_IRQ_WAKEUP | PMU_HP_IRQ_REJECT;
+  pmu_hal_hp_clear_reject_cause();
+  pmu_hal_hp_request_sleep();
+
+  // The PMU stalls HP until wake. Only access the queues after completion.
+  uint32_t result;
+  do {
+    result = PMU_HP_INT_RAW;
+  } while (!(result & (PMU_HP_IRQ_WAKEUP | PMU_HP_IRQ_REJECT)));
+  PMU_HP_INT_CLEAR = PMU_HP_IRQ_WAKEUP | PMU_HP_IRQ_REJECT;
+  if (result & PMU_HP_IRQ_WAKEUP) {
+    wakeup_capture_hp();
+  }
+  pmu_hal_hp_ack_lp_trigger();
+  // Reached after a retained wake or rejection. Deep wake starts in ROM.
+  wakeup_set_rom_sleep_mode(sleep_bit);
+  PMU_HP_SLEEP_DIG_POWER = power;
+  PMU_HP_SLEEP_SYS_CTRL = sys;
+  PMU_HP_REJECT_CONFIG = reject;
+  pmu_hal_hp_set_wakeup_sources(wake);
+  pmu_hal_hp_resume_queues();
+  atomic_store(&control.sleeping, 0);
+  return !deep && !(result & PMU_HP_IRQ_REJECT);
+}
+
+static bool enter_sleep(uint32_t mode) {
+  bool enabled = scheduler_hal_irq_save_disable();
+  bool woke = sleep_hp(mode, false);
+  scheduler_hal_irq_restore(enabled);
+  return woke;
+}
+
+bool hp_core_sleep(void) { return enter_sleep(HP_LIGHT); }
+bool hp_core_stop(void) { return enter_sleep(HP_DEEP); }
+
+void hp_core_handle_sleep_request(void) {
+  uint32_t mode = atomic_load(&control.pending);
+  if (mode == HP_LIGHT || mode == HP_DEEP) {
+    sleep_hp(mode, true);
+  }
+}
+#endif

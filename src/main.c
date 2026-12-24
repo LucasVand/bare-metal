@@ -1,3 +1,4 @@
+#include "cores/hp_core.h"
 #include "cores/lp_core.h"
 #include "interrupt.h"
 #include "interrupt/interrupt_hal.h"
@@ -14,6 +15,7 @@ LPSHARED volatile uint32_t lp_change;
 LPRAM void lp_main(void *arg) {
   (void)arg;
   lp_change = 100;
+  hp_core_stop();
 }
 
 void say(void *arg) {
@@ -25,6 +27,7 @@ void say(void *arg) {
 void ack(void *arg) { systimer_int_clear(SYSTIMER_INT_TARGET1); }
 void irq(void *arg) {
   PRINTLN("LP core number %u", lp_change);
+  PRINTLN("LP core running %d", lp_core_is_running());
   PRINTLN("Y made it %d %llu", (int)arg, systimer_now_ms());
 }
 void say2(void *arg) {

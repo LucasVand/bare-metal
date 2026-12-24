@@ -57,3 +57,8 @@ run_target('image-info',
 run_target('nm', command: [nm, '-S', '--size-sort', my_elf])
 run_target('addr2line', command: [addr2line, my_elf])
 run_target('objdump', command: [objdump, my_elf])
+
+run_target('ram',
+  command: [find_program('scripts/ram.sh'), meson.project_build_root()],
+  depends: my_elf,
+)

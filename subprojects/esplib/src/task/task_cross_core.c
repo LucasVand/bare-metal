@@ -36,6 +36,13 @@ void task_cross_core_suspend(void) {
 
 void task_cross_core_resume(void) { atomic_store(&gate.hp_ready, 1); }
 
+void task_cross_core_clear_lp(void) {
+  Inbox *box = &inbox[LP];
+  spinlock_lock(&box->lock);
+  queue_new(&box->queue, box->storage, sizeof(box->storage), sizeof(TaskCommand));
+  spinlock_unlock(&box->lock);
+}
+
 void task_cross_core_init(void) {
   atomic_store(&gate.hp_ready, 0);
   atomic_store(&gate.lp_busy, 0);

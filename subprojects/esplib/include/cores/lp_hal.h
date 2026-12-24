@@ -193,6 +193,11 @@ static inline void lp_hal_debug_enable(bool enable) {
   LP_PERI->cpu.val = enable ? 0 : LP_CPU_DEBUG_UNAVAILABLE;
 }
 
+static inline bool lp_hal_uart_wakeup_pending(void) {
+  // C6 LP_UART_INT_RAW.WAKEUP, independent of the UART IRQ enable.
+  return (*(volatile const uint32_t *)0x600b1404u & (1u << 19)) != 0;
+}
+
 static inline bool lp_hal_etm_wakeup_pending(void) {
   LpAonLpcoreReg status = {.val = LP_AON->lpcore.val};
   return status.bits.lpcore_etm_wakeup_flag;

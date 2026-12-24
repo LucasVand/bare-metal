@@ -1,5 +1,7 @@
 
 #include "alloc.h"
+#include "hp_core_int.h"
+#include "wakeup_int.h"
 #include "interrupt.h"
 #include "interrupt_int.h"
 #include "stdio.h"
@@ -12,7 +14,18 @@
 
 extern void main(void *);
 
-void call_start_cpu0(void) {
+// Switch off the ROM loader's call frames before entering C.
+__attribute__((naked, noreturn)) void call_start_cpu0(void) {
+  asm volatile("csrci mstatus, 8\n"
+               ".option push\n"
+               ".option norelax\n"
+               "la sp, __hp_stack_top\n"
+               ".option pop\n"
+               "tail hp_start_c");
+}
+
+__attribute__((used, noreturn)) static void hp_start_c(void) {
+  wakeup_hp_boot();
   printf("Starting system...\n\r");
 
   start_bss();
@@ -20,6 +33,7 @@ void call_start_cpu0(void) {
   interrupt_start();
   heap_start();
   task_cross_core_init();
+  hp_core_init();
 
   rwdt_unlock();
   RTC_WDT->wdtconfig0.bits.en = 0;

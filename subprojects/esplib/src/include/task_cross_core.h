@@ -18,6 +18,8 @@ typedef struct {
 // HP initializes both queues before LP access, including after HP SRAM loss.
 // Quiesce both users before reinitializing the locks or powering down HP SRAM.
 void task_cross_core_init(void);
+// HP only, after stopping LP. Preserve commands already sent to HP.
+void task_cross_core_clear_lp(void);
 // Suspend before HP SRAM loss. Resume only if the queues were retained.
 void task_cross_core_suspend(void);
 void task_cross_core_resume(void);

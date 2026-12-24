@@ -5,7 +5,11 @@
 #include <stdint.h>
 
 #ifndef ESPLIB_LP_CORE
+#include "hp_core_int.h"
 extern uint32_t *scheduler_entry_sp;
+#else
+#include "cores/lp_core.h"
+#include "lp_core_int.h"
 #endif
 
 static void idle_entry(void *arg) {
@@ -35,6 +39,13 @@ uint32_t *scheduler_interrupt_next_task(void) {
   }
   task_cleanup();
   task_cross_core_drain();
+#ifndef ESPLIB_LP_CORE
+  hp_core_handle_sleep_request();
+#else
+  if (__lp_sleep_request == 1) {
+    lp_core_sleep();
+  }
+#endif
 
   Task *next_task;
   task_wake_due();

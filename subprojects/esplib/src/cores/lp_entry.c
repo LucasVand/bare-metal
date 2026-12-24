@@ -1,6 +1,8 @@
+#include "cores/lp_core.h"
 #include "heap.h"
 #include "lp_core_int.h"
 #include "pmu_hal.h"
+#include "wakeup_int.h"
 #include "mem.h"
 #include "rtc_timer.h"
 #include "scheduler_hal.h"
@@ -29,6 +31,7 @@ static void lp_first_task(void *arg) {
 }
 
 __attribute__((used, noreturn)) static void lp_start_c(void) {
+  wakeup_capture_lp();
   pmu_hal_lp_ack_hp_trigger();
   memset(__bss_start, 0, (uintptr_t)__bss_end - (uintptr_t)__bss_start);
   if (heap_start()) {
@@ -40,6 +43,47 @@ __attribute__((used, noreturn)) static void lp_start_c(void) {
 
   __lp_boot_status = LP_BOOT_FAILED;
   rtc_timer_disable(RTC_TIMER_LP);
+  for (;;) {
+    scheduler_hal_idle();
+  }
+}
+
+bool lp_core_sleep(void) {
+  bool enabled = scheduler_hal_irq_save_disable();
+  uint16_t sources = pmu_hal_lp_wakeup_sources();
+  pmu_hal_lp_set_wakeup_sources(sources | PMU_LP_WAKE_HP);
+  pmu_hal_lp_sleep_configure(true, false);
+  PMU_LP_INT_CLEAR = PMU_LP_IRQ_WAKEUP | PMU_LP_IRQ_HP_TRIGGER;
+  asm volatile("fence iorw, iorw" ::: "memory");
+  __lp_boot_status = LP_BOOT_SLEEPING;
+  asm volatile("fence w, w" ::: "memory");
+  __lp_sleep_request = 0;
+  wakeup_capture_hp();
+  pmu_hal_lp_request_sleep();
+  // The PMU can take several cycles to gate the CPU clock. Do not run
+  // another task or publish READY until a wake event has actually arrived.
+  while (!(PMU_LP_INT_RAW & (PMU_LP_IRQ_WAKEUP | PMU_LP_IRQ_HP_TRIGGER))) {
+  }
+  wakeup_capture_lp();
+  pmu_hal_lp_ack_hp_trigger();
+  pmu_hal_lp_sleep_configure(true, true);
+  pmu_hal_lp_set_wakeup_sources(sources);
+  asm volatile("fence iorw, iorw" ::: "memory");
+  __lp_boot_status = LP_BOOT_READY;
+  scheduler_hal_irq_restore(enabled);
+  return true;
+}
+
+// A task may shut down even when HP is asleep. Only touch LP resources here.
+_Noreturn void lp_core_stop(void) {
+  scheduler_hal_irq_save_disable();
+  pmu_hal_lp_set_wakeup_sources(0);
+  pmu_hal_lp_sleep_configure(true, true);
+  rtc_timer_disable(RTC_TIMER_LP);
+  asm volatile("fence iorw, iorw" ::: "memory");
+  __lp_boot_status = LP_BOOT_STOPPED;
+  wakeup_capture_hp();
+  pmu_hal_lp_request_sleep();
   for (;;) {
     scheduler_hal_idle();
   }

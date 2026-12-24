@@ -1,5 +1,7 @@
 #pragma once
 
+#include "cores/hp_core.h"
+#include "cores/lp_core.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -40,24 +42,34 @@
 #define PMU_HP_IRQ_LP_EXCEPTION (1u << 27)
 #define PMU_HP_IRQ_LP_TRIGGER (1u << 29)
 
+// Application layout of LP_AON_STORE9. Bit 0 belongs to the ROM.
+// HP [12:1] and LP [17:13] hold the native wake-source bitmasks.
+#define PMU_STORE9_HP_SHIFT 1u
+#define PMU_STORE9_LP_SHIFT 13u
+#define PMU_STORE9_HP_MASK (0xfffu << PMU_STORE9_HP_SHIFT)
+#define PMU_STORE9_LP_MASK (0x1fu << PMU_STORE9_LP_SHIFT)
+uint32_t pmu_hal_get_wakeup_store(void);
+
 typedef enum {
-  PMU_LP_WAKE_HP = 1u << 0,
-  PMU_LP_WAKE_UART = 1u << 1,
-  PMU_LP_WAKE_GPIO = 1u << 2,
-  PMU_LP_WAKE_ETM = 1u << 3,
-  PMU_LP_WAKE_TIMER = 1u << 4,
+  PMU_LP_WAKE_NONE = LP_WAKE_NONE,
+  PMU_LP_WAKE_HP = LP_WAKE_HP,
+  PMU_LP_WAKE_UART = LP_WAKE_UART,
+  PMU_LP_WAKE_GPIO = LP_WAKE_GPIO,
+  PMU_LP_WAKE_ETM = LP_WAKE_ETM,
+  PMU_LP_WAKE_TIMER = LP_WAKE_TIMER,
 } PmuLpWakeSource;
 
 typedef enum {
-  PMU_HP_WAKE_GPIO = 1u << 2,
-  PMU_HP_WAKE_BEACON = 1u << 3,
-  PMU_HP_WAKE_TIMER = 1u << 4,
-  PMU_HP_WAKE_WIFI = 1u << 5,
-  PMU_HP_WAKE_UART0 = 1u << 6,
-  PMU_HP_WAKE_UART1 = 1u << 7,
-  PMU_HP_WAKE_SDIO = 1u << 8,
-  PMU_HP_WAKE_BLUETOOTH = 1u << 10,
-  PMU_HP_WAKE_LP = 1u << 11,
+  PMU_HP_WAKE_NONE = HP_WAKE_NONE,
+  PMU_HP_WAKE_GPIO = HP_WAKE_GPIO,
+  PMU_HP_WAKE_BEACON = HP_WAKE_BEACON,
+  PMU_HP_WAKE_TIMER = HP_WAKE_TIMER,
+  PMU_HP_WAKE_WIFI = HP_WAKE_WIFI,
+  PMU_HP_WAKE_UART0 = HP_WAKE_UART0,
+  PMU_HP_WAKE_UART1 = HP_WAKE_UART1,
+  PMU_HP_WAKE_SDIO = HP_WAKE_SDIO,
+  PMU_HP_WAKE_BLUETOOTH = HP_WAKE_BLUETOOTH,
+  PMU_HP_WAKE_LP = HP_WAKE_LP,
 } PmuHpWakeSource;
 
 static inline void pmu_hal_pad_hold_all(bool lp, bool hold) {
@@ -151,3 +163,25 @@ static inline void pmu_hal_hp_clear_reject_cause(void) {
 // wake, call pmu_hal_hp_resume_queues(). Cold boot reinitializes them instead.
 void pmu_hal_hp_request_sleep(void);
 void pmu_hal_hp_resume_queues(void);
+
+#define PMU_HP_IRQ_REJECT (1u << 30)
+#define PMU_HP_IRQ_WAKEUP (1u << 31)
+#define PMU_HP_SLEEP_DIG_POWER PMU_REG(0x68)
+#define PMU_HP_SLEEP_PAD_SELECT (1u << 27)
+#define PMU_HP_SLEEP_PD_MEMORY (15u << 23)
+#define PMU_HP_SLEEP_PD_MODEM (1u << 27)
+#define PMU_HP_SLEEP_PD_CPU (1u << 29)
+#define PMU_HP_SLEEP_PD_AON (1u << 30)
+#define PMU_HP_SLEEP_PD_TOP (1u << 31)
+#define PMU_HP_SLEEP_SYS_CTRL PMU_REG(0x78)
+#define PMU_HP_SLEEP_CPU_STALL (1u << 29)
+#define PMU_HP_SLEEP_PAUSE_WDT (1u << 28)
+#define PMU_HP_REJECT_CONFIG PMU_REG(0x124)
+
+// Refuse a power-down profile that could destroy the suspended context,
+// LP peripherals or either CPU's SRAM.
+static inline bool pmu_hal_hp_retention_safe(void) {
+  const uint32_t hp_pd = (7u << 29) | (15u << 23) | (1u << 22);
+  const uint32_t lp_pd = 3u << 30;
+  return !(PMU_REG(0x68) & hp_pd) && !(PMU_REG(0xa8) & lp_pd);
+}
