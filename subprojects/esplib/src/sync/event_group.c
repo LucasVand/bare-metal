@@ -110,11 +110,33 @@ static EventBits event_group_wait(EventGroup *group, EventBits mask,
 }
 
 EventBits event_group_wait_all(EventGroup *group, EventBits mask,
-                               bool clear_on_exit, uint64_t timeout_ticks) {
+                               bool clear_on_exit) {
+  return event_group_wait(group, mask, clear_on_exit, TASK_WAIT_FOREVER, true);
+}
+
+EventBits event_group_wait_all_try(EventGroup *group, EventBits mask,
+                                   bool clear_on_exit) {
+  return event_group_wait(group, mask, clear_on_exit, 0, true);
+}
+
+EventBits event_group_wait_all_timeout(EventGroup *group, EventBits mask,
+                                       bool clear_on_exit,
+                                       uint64_t timeout_ticks) {
   return event_group_wait(group, mask, clear_on_exit, timeout_ticks, true);
 }
 
 EventBits event_group_wait_any(EventGroup *group, EventBits mask,
-                               bool clear_on_exit, uint64_t timeout_ticks) {
+                               bool clear_on_exit) {
+  return event_group_wait(group, mask, clear_on_exit, TASK_WAIT_FOREVER, false);
+}
+
+EventBits event_group_wait_any_try(EventGroup *group, EventBits mask,
+                                   bool clear_on_exit) {
+  return event_group_wait(group, mask, clear_on_exit, 0, false);
+}
+
+EventBits event_group_wait_any_timeout(EventGroup *group, EventBits mask,
+                                       bool clear_on_exit,
+                                       uint64_t timeout_ticks) {
   return event_group_wait(group, mask, clear_on_exit, timeout_ticks, false);
 }

@@ -5,6 +5,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/** Wait indefinitely in synchronization and task notification timeout APIs. */
+#define TASK_WAIT_FOREVER UINT64_MAX
+
 // Bits 31 and 30 identify target and creator respectively (HP=0, LP=1).
 // The low 30 bits increase per creator. Handles are local to a firmware boot.
 typedef uint32_t TaskHandle;

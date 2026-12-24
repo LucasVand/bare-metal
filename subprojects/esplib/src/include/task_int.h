@@ -13,8 +13,6 @@
 #define TASK_STACK_SIZE 2048
 #endif
 
-#define TASK_WAIT_FOREVER UINT64_MAX
-
 struct event_group_waiter;
 
 typedef struct task_s {

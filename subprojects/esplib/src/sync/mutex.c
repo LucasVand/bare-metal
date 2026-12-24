@@ -30,43 +30,36 @@ bool mutex_take_try(Mutex *mut, void **out) {
 bool mutex_take_timeout(Mutex *mut, void **out, uint64_t timeout) {
   bool enabled = interrupt_global_save_disable();
 
-  if (!mutex_is_locked(mut)) {
+  if (!mutex_is_locked(mut) || mut->held == task_current_get()) {
     mutex_lock(mut);
-    interrupt_global_restore(enabled);
-    return true;
-  }
-  Task *current_task = task_int_current;
-  if (mut->held == task_current_get()) {
-    mutex_lock(mut);
-    interrupt_global_restore(enabled);
-    return true;
-  }
-
-  if (timeout == 0) {
-    interrupt_global_restore(enabled);
-    return false;
-  }
-
-  current_task->status = WAITING;
-  dll_push_sorted(&mut->waiting_queue, &current_task->event_link,
-                  task_cmp_event_link);
-
-  if (timeout == TASK_WAIT_FOREVER) {
-    task_yield();
   } else {
-    task_delay(timeout);
+    if (timeout == 0) {
+      interrupt_global_restore(enabled);
+      return false;
+    }
+
+    Task *current_task = task_int_current;
+    current_task->status = WAITING;
+    dll_push_sorted(&mut->waiting_queue, &current_task->event_link,
+                    task_cmp_event_link);
+
+    if (timeout == TASK_WAIT_FOREVER) {
+      task_yield();
+    } else {
+      task_delay(timeout);
+    }
+
+    dll_remove(&current_task->link);
+    if (current_task->wait_timed_out) {
+      interrupt_global_restore(enabled);
+      return false;
+    }
   }
 
-  *out = mut->data;
-
-  dll_remove(&current_task->link);
-
+  if (out) {
+    *out = mut->data;
+  }
   interrupt_global_restore(enabled);
-
-  if (current_task->wait_timed_out) {
-    return false;
-  }
-
   return true;
 }
 
