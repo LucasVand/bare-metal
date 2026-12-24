@@ -1,5 +1,5 @@
 #include "cores/lp_core.h"
-#include "heap.h"
+#include "heap_int.h"
 #include "lp_core_int.h"
 #include "pmu_hal.h"
 #include "wakeup_int.h"

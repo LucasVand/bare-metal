@@ -1,5 +1,6 @@
 #include "alloc.h"
 #include "heap.h"
+#include "heap_int.h"
 #include "interrupt/interrupt_hal.h"
 #include <stddef.h>
 #include <stdint.h>
