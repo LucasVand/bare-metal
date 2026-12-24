@@ -45,6 +45,13 @@ Task *task_int_unregister(TaskHandle handle) {
   return task;
 }
 
+bool task_is_valid(TaskHandle handle) {
+  bool enabled = scheduler_hal_irq_save_disable();
+  bool valid = task_int_lookup(handle) != NULL;
+  scheduler_hal_irq_restore(enabled);
+  return valid;
+}
+
 size_t task_count() {
   bool enabled = scheduler_hal_irq_save_disable();
   size_t count = task_int_count;
