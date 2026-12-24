@@ -5,30 +5,30 @@
 #include <stdint.h>
 #include <stdio.h>
 void test_fixed_block_allocator() {
-  uint8_t backing[100];
+  _Alignas(FixedBlockAllocation) uint8_t backing[101] = {0xA5};
+  const size_t alignment = _Alignof(FixedBlockAllocation);
+  const size_t stride = (10 + alignment - 1) / alignment * alignment;
+  const size_t expected = (sizeof(backing) - alignment) / stride;
 
   FixedBlockAllocator fb;
-  size_t cap = fb_new(&fb, backing, sizeof(backing), 10);
-  TEST_ASSERT_NOT_EQUAL(0, cap);
+  size_t cap = fb_new(&fb, backing + 1, sizeof(backing) - 1, 10);
+  TEST_ASSERT_EQUAL_size_t(expected, cap);
+  TEST_ASSERT_EQUAL_HEX8(0xA5, backing[0]);
 
-  TEST_ASSERT_EQUAL(10, fb_capacity(&fb));
+  TEST_ASSERT_EQUAL_size_t(expected, fb_capacity(&fb));
   TEST_ASSERT_EQUAL(0, fb_size(&fb));
 
-  uint32_t *al = fb_alloc(&fb);
-  TEST_ASSERT_NOT_NULL(al);
-
-  for (int i = 0; i < 9; i++) {
+  void *al = NULL;
+  for (size_t i = 0; i < cap; i++) {
     al = fb_alloc(&fb);
-    TEST_ASSERT_NOT_NULL(al);
+    TEST_ASSERT_EQUAL_PTR(backing + alignment + i * stride, al);
   }
 
   uint32_t *n = fb_alloc(&fb);
   TEST_ASSERT_NULL(n);
 
-  fb_free(&fb, al);
-
-  al = fb_alloc(&fb);
-  TEST_ASSERT_NOT_NULL(al);
+  TEST_ASSERT_TRUE(fb_free(&fb, al));
+  TEST_ASSERT_EQUAL_PTR(al, fb_alloc(&fb));
 }
 
 void test_fixed_block_allocator_leaves_trailing_bytes_unused(void) {

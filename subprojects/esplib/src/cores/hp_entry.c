@@ -1,4 +1,5 @@
 
+#include "heap.h"
 #include "alloc.h"
 #include "hp_core_int.h"
 #include "wakeup_int.h"

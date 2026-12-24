@@ -1,4 +1,5 @@
 
+#include "heap.h"
 #include "alloc.h"
 #include "collections.h"
 #include "mem.h"

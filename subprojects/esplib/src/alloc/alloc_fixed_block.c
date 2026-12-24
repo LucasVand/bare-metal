@@ -13,8 +13,18 @@ size_t fb_new(FixedBlockAllocator *allocator, void *buf, size_t buf_size,
   if (!allocator || !buf || block_size < sizeof(FixedBlockAllocation)) {
     return 0;
   }
+  const size_t mask = _Alignof(FixedBlockAllocation) - 1;
+  if (block_size > SIZE_MAX - mask) {
+    return 0;
+  }
+  block_size = (block_size + mask) & ~mask;
+  size_t padding = (-(uintptr_t)buf) & mask;
+  if (padding > buf_size) {
+    padding = buf_size;
+  }
+  uint8_t *backing = (uint8_t *)buf + padding;
+  buf_size -= padding;
   size_t count = buf_size / block_size;
-  uint8_t *backing = buf;
   FixedBlockAllocation *head = NULL;
   for (size_t i = count; i > 0; --i) {
     FixedBlockAllocation *block =
@@ -26,7 +36,7 @@ size_t fb_new(FixedBlockAllocator *allocator, void *buf, size_t buf_size,
   *allocator = (FixedBlockAllocator){
       .free_list = head,
       .block_size = block_size,
-      .buf = buf,
+      .buf = backing,
       .buf_size = buf_size,
   };
   return count;

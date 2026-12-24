@@ -1,3 +1,4 @@
+#include "heap.h"
 #include "alloc.h"
 #include "collections.h"
 #include "scheduler_hal.h"

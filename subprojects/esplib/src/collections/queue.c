@@ -1,5 +1,6 @@
 
 
+#include "heap.h"
 #include "collections.h"
 #include "mem.h"
 #include <stdbool.h>
