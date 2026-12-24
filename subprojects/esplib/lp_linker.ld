@@ -4,7 +4,8 @@ ENTRY(lp_start)
 MEMORY {
   vectors (rx) : ORIGIN = 0x50000000, LENGTH = 0x80
   lp_iram (rx) : ORIGIN = 0x50000080, LENGTH = 8K - 0x80
-  lp_dram (rw) : ORIGIN = 0x50002000, LENGTH = 8K - 1K - 256 - 8
+  lp_dram (rw) : ORIGIN = 0x50002000, LENGTH = 8K - 1K - 256 - 12
+  lp_boot (rw) : ORIGIN = 0x50003AF4, LENGTH = 4
   queue_state (rw) : ORIGIN = 0x50003AF8, LENGTH = 8
   commands (rw) : ORIGIN = 0x4086E290, LENGTH = 896
   shared  (rw) : ORIGIN = 0x50003B00, LENGTH = 256
@@ -61,6 +62,7 @@ SECTIONS {
   } > commands
 
   /* Use one shared struct with the same layout on both CPUs. */
+  __lp_boot_status = ORIGIN(lp_boot);
   .queue_state ORIGIN(queue_state) (NOLOAD) : {
     KEEP(*(.queue_state))
   } > queue_state

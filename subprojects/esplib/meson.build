@@ -12,7 +12,6 @@ test_helpers = []
 subdir('tests/helpers')
 
 sources = [
-  'src/entry.c',
   'src/pmu_hal.c',
 ]
 subdir('src/mem')
@@ -20,6 +19,7 @@ subdir('src/stdio')
 subdir('src/uart')
 subdir('src/gpio')
 subdir('src/task')
+subdir('src/cores')
 subdir('src/alloc')
 subdir('src/collections')
 subdir('src/interrupt')
@@ -66,7 +66,8 @@ subdir('tests')
 
 lp_linker_script = files('lp_linker.ld')
 lp_dep = declare_dependency(
-  sources: scheduler_sources + portable_sources + files('src/entry_lp.c', 'src/alloc/heap.c', 'src/sync/spinlock.c'),
+  sources: scheduler_sources + portable_sources + lp_entry + files('src/alloc/heap.c', 'src/sync/spinlock.c',
+    'src/sync/sem.c', 'src/interrupt/interrupt_controller.c', 'src/interrupt/interrupt_hal_lp.c'),
   link_with: lp_scheduler_hal,
   include_directories: [esplib_inc, private_inc],
   link_args: ['-T', meson.current_source_dir() / 'lp_linker.ld', '-Wl,--gc-sections', '-lclang_rt.builtins'],

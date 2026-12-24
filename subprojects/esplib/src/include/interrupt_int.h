@@ -11,4 +11,4 @@ typedef struct {
   Semaphore pending;
 } IRQWorker;
 
-void irq_handle_interrupt(uint32_t line);
+bool irq_handle_interrupt(uint32_t slot);

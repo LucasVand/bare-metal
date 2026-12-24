@@ -2,6 +2,7 @@
 ENTRY(call_start_cpu0)
 
 MEMORY {
+  lp_boot (rw) : ORIGIN = 0x50003AF4, LENGTH = 4
   queue_state (rw) : ORIGIN = 0x50003AF8, LENGTH = 8
   commands (rw) : ORIGIN = 0x4086E290, LENGTH = 896
   shared (rw) : ORIGIN = 0x50003B00, LENGTH = 256
@@ -18,6 +19,9 @@ SECTIONS {
   /* Force the location counter to align to the next available spot in sram_2 */
   .rodata : {
     . = ALIGN(4);
+    __lp_image_start = .;
+    KEEP(*(.rodata.lp_image))
+    __lp_image_end = .;
     *(.rodata .rodata.*)
     . = ALIGN(4);
   } > sram_2
@@ -47,6 +51,7 @@ SECTIONS {
   } > commands
 
   /* Use one shared struct with the same layout on both CPUs. */
+  __lp_boot_status = ORIGIN(lp_boot);
   .queue_state ORIGIN(queue_state) (NOLOAD) : {
     KEEP(*(.queue_state))
   } > queue_state

@@ -1,5 +1,7 @@
+#include "cores/lp_core.h"
 #include "interrupt.h"
 #include "interrupt/interrupt_hal.h"
+#include "shared.h"
 #include "stdio.h"
 #include "sync.h"
 #include "systimer.h"
@@ -16,6 +18,7 @@ void say(void *arg) {
 
 void ack(void *arg) { systimer_int_clear(SYSTIMER_INT_TARGET1); }
 void irq(void *arg) {
+  PRINTLN("LP core number %u", lp_change);
   PRINTLN("Y made it %d %llu", (int)arg, systimer_now_ms());
 }
 void say2(void *arg) {
@@ -86,6 +89,14 @@ static void mutex_test(void) {
 }
 
 void main(void *arg) {
+  PRINTLN("LP core number %u", lp_change);
+  // .lp_shared is NOLOAD. Initialize before releasing the LP core.
+  lp_change = 0;
+  if (!lp_core_init() || !lp_core_start()) {
+    PRINTLN("LP startup failed");
+  } else {
+    PRINTLN("LP scheduler ready");
+  }
   uint64_t now = systimer_now_ms();
   printf("hello from main before %llu\r\n", now);
   mutex_test();

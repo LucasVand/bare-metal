@@ -10,6 +10,36 @@
 #endif
 #define PMU_REG(offset) (*(volatile uint32_t *)((uintptr_t)PMU_BASE + (offset)))
 
+// LP CPU power, wake-up communication and interrupt registers.
+#define PMU_LP_INT_RAW PMU_REG(0x16c)
+#define PMU_LP_INT_STATUS PMU_REG(0x170)
+#define PMU_LP_INT_ENABLE PMU_REG(0x174)
+#define PMU_LP_INT_CLEAR PMU_REG(0x178)
+#define PMU_LP_CPU_PWR0 PMU_REG(0x17c)
+#define PMU_LP_CPU_PWR1 PMU_REG(0x180)
+#define PMU_HP_LP_CPU_COMM PMU_REG(0x184)
+#define PMU_HP_INT_RAW PMU_REG(0x15c)
+#define PMU_HP_INT_STATUS PMU_REG(0x160)
+#define PMU_HP_INT_ENABLE PMU_REG(0x164)
+#define PMU_HP_INT_CLEAR PMU_REG(0x168)
+#define PMU_LP_WAITI_READY (1u << 0)
+#define PMU_LP_STALL_READY (1u << 1)
+#define PMU_LP_FORCE_STALL (1u << 18)
+#define PMU_LP_SLEEP_WAITI_FLAG_ENABLE (1u << 19)
+#define PMU_LP_SLEEP_STALL_FLAG_ENABLE (1u << 20)
+#define PMU_LP_SLEEP_STALL_WAIT (0xffu << 21)
+#define PMU_LP_SLEEP_STALL_ENABLE (1u << 29)
+#define PMU_LP_SLEEP_RESET_ENABLE (1u << 30)
+#define PMU_LP_SLEEP_BYPASS_IRQ (1u << 31)
+#define PMU_LP_WAKE_MASK 0xffffu
+#define PMU_LP_SLEEP_REQUEST (1u << 31)
+#define PMU_LP_TRIGGER_HP (1u << 30)
+#define PMU_HP_TRIGGER_LP (1u << 31)
+#define PMU_LP_IRQ_WAKEUP (1u << 20)
+#define PMU_LP_IRQ_HP_TRIGGER (1u << 31)
+#define PMU_HP_IRQ_LP_EXCEPTION (1u << 27)
+#define PMU_HP_IRQ_LP_TRIGGER (1u << 29)
+
 typedef enum {
   PMU_LP_WAKE_HP = 1u << 0,
   PMU_LP_WAKE_UART = 1u << 1,
@@ -36,62 +66,64 @@ static inline void pmu_hal_pad_hold_all(bool lp, bool hold) {
 }
 
 static inline void pmu_hal_lp_force_stall(bool stall) {
-  const uint32_t mask = 1u << 18;
-  PMU_REG(0x17c) = (PMU_REG(0x17c) & ~mask) | (stall ? mask : 0);
+  const uint32_t mask = PMU_LP_FORCE_STALL;
+  PMU_LP_CPU_PWR0 = (PMU_LP_CPU_PWR0 & ~mask) | (stall ? mask : 0);
 }
 
 static inline bool pmu_hal_lp_stalled(void) {
-  return (PMU_REG(0x17c) & (1u << 1)) != 0;
+  return (PMU_LP_CPU_PWR0 & PMU_LP_STALL_READY) != 0;
 }
 
 static inline bool pmu_hal_lp_waiting(void) {
-  return (PMU_REG(0x17c) & 1u) != 0;
+  return (PMU_LP_CPU_PWR0 & PMU_LP_WAITI_READY) != 0;
 }
 
 static inline void pmu_hal_lp_sleep_configure(bool stall, bool reset) {
-  const uint32_t control = PMU_REG(0x17c) & ~(3u << 29);
-  PMU_REG(0x17c) = control | ((uint32_t)stall << 29) | ((uint32_t)reset << 30);
+  const uint32_t control = PMU_LP_CPU_PWR0 & ~(PMU_LP_SLEEP_STALL_ENABLE |
+                                               PMU_LP_SLEEP_RESET_ENABLE);
+  PMU_LP_CPU_PWR0 = control | (stall ? PMU_LP_SLEEP_STALL_ENABLE : 0) |
+                    (reset ? PMU_LP_SLEEP_RESET_ENABLE : 0);
 }
 
 // Replace the wake mask. Bit 31 is a write trigger, never replay it.
 static inline void pmu_hal_lp_set_wakeup_sources(uint16_t sources) {
-  PMU_REG(0x180) = sources;
+  PMU_LP_CPU_PWR1 = sources;
 }
 
 static inline uint16_t pmu_hal_lp_wakeup_sources(void) {
-  return (uint16_t)PMU_REG(0x180);
+  return (uint16_t)PMU_LP_CPU_PWR1;
 }
 
 static inline void pmu_hal_lp_request_sleep(void) {
   __asm__ volatile("fence iorw, iorw" ::: "memory");
-  PMU_REG(0x180) = (1u << 31) | pmu_hal_lp_wakeup_sources();
+  PMU_LP_CPU_PWR1 = PMU_LP_SLEEP_REQUEST | pmu_hal_lp_wakeup_sources();
 }
 
 // Publish firmware or shared data before triggering the other core.
 // Configure the destination's wake source separately.
 static inline void pmu_hal_wake_lp(void) {
   __asm__ volatile("fence iorw, iorw" ::: "memory");
-  PMU_REG(0x184) = 1u << 31;
+  PMU_HP_LP_CPU_COMM = PMU_HP_TRIGGER_LP;
 }
 
 static inline void pmu_hal_wake_hp(void) {
   __asm__ volatile("fence iorw, iorw" ::: "memory");
-  PMU_REG(0x184) = 1u << 30;
+  PMU_HP_LP_CPU_COMM = PMU_LP_TRIGGER_HP;
 }
 
 // Raw software triggers are visible even when interrupt routing is masked.
 // Acknowledge only the selected source using its write-one-to-clear register.
 static inline bool pmu_hal_lp_ack_hp_trigger(void) {
-  if (!(PMU_REG(0x16c) & (1u << 31)))
+  if (!(PMU_LP_INT_RAW & PMU_LP_IRQ_HP_TRIGGER))
     return false;
-  PMU_REG(0x178) = 1u << 31;
+  PMU_LP_INT_CLEAR = PMU_LP_IRQ_HP_TRIGGER;
   return true;
 }
 
 static inline bool pmu_hal_hp_ack_lp_trigger(void) {
-  if (!(PMU_REG(0x15c) & (1u << 29)))
+  if (!(PMU_HP_INT_RAW & PMU_HP_IRQ_LP_TRIGGER))
     return false;
-  PMU_REG(0x168) = 1u << 29;
+  PMU_HP_INT_CLEAR = PMU_HP_IRQ_LP_TRIGGER;
   return true;
 }
 

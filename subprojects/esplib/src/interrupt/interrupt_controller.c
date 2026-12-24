@@ -7,26 +7,10 @@
 #include "task_int.h"
 #include <stdint.h>
 
-#define IRQ_WORKER_COUNT 29
-#define IRQ_INTERRUPT_RESERVED_COUNT 2
+#include "interrupt_worker_hal.h"
 
-static IRQWorker *irq_workers[IRQ_WORKER_COUNT] = {0};
+static IRQWorker *irq_workers[IRQ_WORKER_COUNT];
 
-static IRQWorker *irq_worker_get_or_create(uint32_t line) {
-  IRQWorker *worker = irq_workers[line - IRQ_INTERRUPT_RESERVED_COUNT];
-
-  if (!worker) {
-    worker = heap_alloc(sizeof(IRQWorker));
-    if (!worker) {
-      return NULL;
-    }
-  }
-  irq_workers[line - IRQ_INTERRUPT_RESERVED_COUNT] = worker;
-  return worker;
-}
-static IRQWorker *irq_worker_get(uint32_t line) {
-  return irq_workers[line - IRQ_INTERRUPT_RESERVED_COUNT];
-}
 static void irq_worker_entry(void *arg) {
   IRQWorker *worker = arg;
   for (;;) {
@@ -37,24 +21,19 @@ static void irq_worker_entry(void *arg) {
 
 bool irq_register(IRQConfig *config) {
   bool enabled = interrupt_global_save_disable();
-  if (!config || !config->ack || !config->handler ||
-      !interrupt_line_valid(config->line)) {
+  if (!config || !config->ack || !config->handler) {
     interrupt_global_restore(enabled);
     return false;
   }
 
-  IRQWorker *worker = irq_worker_get_or_create(config->line);
+  uint32_t slot = irq_hal_slot(config);
+  if (slot >= IRQ_WORKER_COUNT || irq_workers[slot]) {
+    interrupt_global_restore(enabled);
+    return false;
+  }
+
+  IRQWorker *worker = heap_alloc(sizeof(*worker));
   if (!worker) {
-    interrupt_global_restore(enabled);
-    return false;
-  }
-
-  bool already_used = interrupt_line_enabled(config->line);
-  bool line_config = interrupt_line_configure(config->line, config->trigger,
-                                              config->irq_priority);
-  bool is_disabled =
-      interrupt_matrix_get_route(config->source) == INTERRUPT_LINE_DISABLED;
-  if (!line_config || already_used || !is_disabled) {
     interrupt_global_restore(enabled);
     return false;
   }
@@ -63,6 +42,7 @@ bool irq_register(IRQConfig *config) {
 
   Task *task = task_int_create(irq_worker_entry, worker, config->priority);
   if (!task || !task_int_register(task)) {
+    heap_free(worker);
     interrupt_global_restore(enabled);
     return false;
   }
@@ -70,26 +50,19 @@ bool irq_register(IRQConfig *config) {
   dll_push_sorted(&worker->pending.waiting_queue, &task->event_link,
                   task_cmp_event_link);
 
-  interrupt_matrix_route(config->source, config->line);
-  interrupt_line_enable(config->line);
-
+  irq_workers[slot] = worker;
+  irq_hal_enable(config);
   interrupt_global_restore(enabled);
-
   return true;
 }
-void irq_handle_interrupt(uint32_t line) {
-  if (!interrupt_line_valid(line)) {
-    return;
+
+bool irq_handle_interrupt(uint32_t slot) {
+  if (slot >= IRQ_WORKER_COUNT || !irq_workers[slot]) {
+    return false;
   }
-  IRQWorker *worker = irq_worker_get(line);
-  if (!worker) {
-    return;
-  }
+  IRQWorker *worker = irq_workers[slot];
   worker->config.ack(worker->config.arg);
-
-  if (worker->config.trigger == INTERRUPT_EDGE) {
-    interrupt_line_ack_edge(line);
-  }
-
+  irq_hal_ack(&worker->config);
   sem_give(&worker->pending);
+  return true;
 }

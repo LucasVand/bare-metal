@@ -1,2 +1,6 @@
-// First task in the independent LP firmware. Returning ends this task.
-void lp_main(void *arg) { (void)arg; }
+#include "shared.h"
+
+void lp_main(void *arg) {
+  (void)arg;
+  lp_change = 100;
+}

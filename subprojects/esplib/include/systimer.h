@@ -1,5 +1,6 @@
 #pragma once
 
+#include "cores/hp_hal.h"
 #include "interrupt.h"
 #include <stdbool.h>
 #include <stddef.h>
@@ -61,8 +62,8 @@
  *   in Chapter 8 and Chapter 10.
  */
 #define SYSTIMER_BASE 0x6000A000
-#define SYSTIMER_PCR_BASE 0x60096000
-#define SYSTIMER_INTMTX_BASE 0x60010000
+#define SYSTIMER_PCR_BASE HP_PCR_BASE
+#define SYSTIMER_INTMTX_BASE INTMTX_BASE
 
 /**
  * ===========================================================================
@@ -483,22 +484,23 @@ _Static_assert(SYSTIMER_REAL_TARGETx_HI_REG(2) == 0x0088,
  *  SYSTIMER_CLK_SEL_XTAL (default 16 MHz counter clock) or
  *  SYSTIMER_CLK_SEL_RCFAST. Call before touching any other register. */
 static inline void systimer_clk_enable(uint32_t func_clk_sel) {
-  *SYSTIMER_PCR_REG(SYSTIMER_PCR_CONF_REG) = 1u << 0; /* CLK_EN=1, RST_EN=0 */
-  *SYSTIMER_PCR_REG(SYSTIMER_PCR_FUNC_CLK_CONF_REG) =
-      (1u << 22) | ((func_clk_sel & 1u) << 20); /* FUNC_CLK_EN=1, SEL */
+  HP_PCR->systimer_conf.val = HP_SYSTIMER_CLK_EN; /* CLK_EN=1, RST_EN=0 */
+  HP_PCR->systimer_func_clk_conf.val =
+      HP_SYSTIMER_FUNC_CLK_EN |
+      ((func_clk_sel & 1u) ? HP_SYSTIMER_FUNC_CLK_SEL : 0);
 }
 
 /** Gate both clocks again (register access will stall afterwards). */
 static inline void systimer_clk_disable(void) {
-  *SYSTIMER_PCR_REG(SYSTIMER_PCR_FUNC_CLK_CONF_REG) = 0;
-  *SYSTIMER_PCR_REG(SYSTIMER_PCR_CONF_REG) = 0;
+  HP_PCR->systimer_func_clk_conf.val = 0;
+  HP_PCR->systimer_conf.val = 0;
 }
 
 /** Pulse the module reset (PCR_SYSTIMER_RST_EN) — every register returns to
  *  its reset value, the counters restart at their reset value. */
 static inline void systimer_reset(void) {
-  *SYSTIMER_PCR_REG(SYSTIMER_PCR_CONF_REG) = 1u << 1; /* assert reset */
-  *SYSTIMER_PCR_REG(SYSTIMER_PCR_CONF_REG) = 0;       /* release */
+  HP_PCR->systimer_conf.val = HP_SYSTIMER_RESET; /* assert reset */
+  HP_PCR->systimer_conf.val = 0;       /* release */
 }
 
 /** Keep the register clock running instead of gating it during idle

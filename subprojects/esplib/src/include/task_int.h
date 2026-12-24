@@ -7,7 +7,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifdef ESPLIB_LP_CORE
+#define TASK_STACK_SIZE 512
+#else
 #define TASK_STACK_SIZE 2048
+#endif
 
 #define TASK_WAIT_FOREVER UINT64_MAX
 

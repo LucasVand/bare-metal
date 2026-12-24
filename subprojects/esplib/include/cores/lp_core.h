@@ -6,10 +6,13 @@
 // NOLOAD storage must be initialized explicitly by its owner.
 #define LPSHARED __attribute__((section(".lp_shared"), used, aligned(4)))
 
-// HP CPU initialization sequence. Each step returns true on success.
+typedef enum { LP_OFF, LP_LOADED, LP_STARTING, LP_RUNNING } LpCoreStatus;
 
-// Prepare the LP core and leave it stopped without clearing shared SRAM.
+// HP-side startup state. LP_RUNNING means the LP scheduler acknowledged
+// startup, including when it is idle. This is not a hardware liveness check.
+LpCoreStatus lp_core_get_status(void);
+bool lp_core_is_running(void);
+
 bool lp_core_init(void);
 
-// Start the loaded firmware at lp_start after shared data is ready.
 bool lp_core_start(void);

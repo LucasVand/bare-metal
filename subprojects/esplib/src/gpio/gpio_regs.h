@@ -1,5 +1,6 @@
 #pragma once
 
+#include "cores/hp_hal.h"
 #include <stdint.h>
 
 // ESP32-C6 TRM v1.2, Table 5.3-2 and section 7.16.
@@ -102,9 +103,9 @@
 #define LP_IO_DATE_MASK 0x7fffffffu
 
 // Clock, pad ownership and hold controls live outside the GPIO blocks.
-#define PCR_IOMUX_CONF 0x600960e8u
+#define PCR_IOMUX_CONF ((uintptr_t)&HP_PCR->iomux_conf)
 #define PCR_IOMUX_REGISTER_CLOCK_ENABLE (1u << 0)
-#define PCR_IOMUX_CLOCK_CONF 0x600960ecu
+#define PCR_IOMUX_CLOCK_CONF ((uintptr_t)&HP_PCR->iomux_clk_conf)
 #define PCR_IOMUX_CLOCK_SOURCE_SHIFT 20u
 #define PCR_IOMUX_FUNCTION_CLOCK_ENABLE (1u << 22)
 #define LP_PERI_CLOCK_ENABLE 0x600b2800u
