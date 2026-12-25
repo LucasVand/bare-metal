@@ -527,6 +527,14 @@ bool gpio_hal_lp_iomux_configure(unsigned pin, GpioHalPadConfig config);
 bool gpio_hal_lp_configure_pin(unsigned pin, GpioHalLpPinConfig config);
 
 /**
+ * @brief Change only the wake-enable bit for an LP pin.
+ * @param pin Pin 0 through 7.
+ * @param enable True enables wake/detection. False disables it.
+ * @return False for an invalid LP pin.
+ */
+bool gpio_hal_lp_interrupt_enable(unsigned pin, bool enable);
+
+/**
  * @brief Acknowledge a latched edge wake event while retaining pin
  * configuration.
  * @param pin Pin 0 through 7.

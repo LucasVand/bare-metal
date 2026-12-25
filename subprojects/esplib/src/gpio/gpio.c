@@ -52,9 +52,6 @@ bool gpio_configure(const GpioConfig *config) {
     gpio_hal_iomux_configure(pin, pad, config->input_filter);
   }
 
-  if (pins & GPIO_HAL_LP_PIN_MASK) {
-    gpio_hal_lp_select(pins, false);
-  }
   if (pins & (GPIO_MASK_12 | GPIO_MASK_13)) {
     gpio_hal_usb_pullup(true, false);
     gpio_hal_usb_pad_enable(false);

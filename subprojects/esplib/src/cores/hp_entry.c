@@ -36,6 +36,11 @@ __attribute__((used, noreturn)) static void hp_start_c(void) {
   task_cross_core_init();
   hp_core_init();
 
+  // The super watchdog runs independently of the LP CPU and RTC watchdog.
+  RTC_WDT->swdwprotect = WDT_WPROTECT_KEY;
+  RTC_WDT->swdconfig.bits.auto_feed_en = 1;
+  RTC_WDT->swdwprotect = 0;
+
   rwdt_unlock();
   RTC_WDT->wdtconfig0.bits.en = 0;
   RTC_WDT->wdtconfig0.bits.flashboot_mod_en = 0;

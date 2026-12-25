@@ -26,6 +26,8 @@ my_bin = custom_target('firmware_image',
     esptool, 
     '--chip', 'esp32c6', 
     'elf2image', 
+    '--flash-mode', 'dio',
+    '--flash-freq', '40m',
     '@INPUT@', 
     '--output', '@OUTPUT@' 
   ],

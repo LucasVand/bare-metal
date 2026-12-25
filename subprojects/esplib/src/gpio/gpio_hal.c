@@ -298,6 +298,14 @@ bool gpio_hal_lp_configure_pin(unsigned pin, GpioHalLpPinConfig config) {
   return true;
 }
 
+bool gpio_hal_lp_interrupt_enable(unsigned pin, bool enable) {
+  if (pin >= GPIO_HAL_LP_PIN_COUNT) {
+    return false;
+  }
+  enable_bits(LP_IO_PIN(pin), LP_IO_PIN_WAKEUP, enable);
+  return true;
+}
+
 bool gpio_hal_lp_edge_wakeup_clear(unsigned pin) {
   if (pin >= GPIO_HAL_LP_PIN_COUNT) {
     return false;

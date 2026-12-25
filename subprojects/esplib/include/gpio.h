@@ -1,10 +1,12 @@
 /**
  * @file gpio.h
- * @brief Configure and control digital GPIO from the ESP32-C6 HP core.
+ * @brief Configure and control the main digital GPIO block on ESP32-C6.
  *
- * Use GPIO_MASK_n for GPIO n. Combine masks with bitwise OR to select
- * multiple pins. Check which pins are exposed on
+ * This API uses GPIO matrix, IO MUX and the main digital GPIO registers.
+ * It can run on either core. Use GPIO_MASK_n for GPIO n. Combine masks with
+ * bitwise OR to select multiple pins. Check which pins are exposed on
  * your board and which are already used by flash, USB or other peripherals.
+ * Use gpio_lp.h instead for LP IO MUX control of GPIO0 through GPIO7.
  *
  * @code{.c}
  * #include "gpio.h"
@@ -36,9 +38,10 @@
  * during configuration. Pending interrupts on selected pins are cleared
  * before the requested trigger is enabled.
  *
- * @warning Selecting GPIO0 through GPIO7 transfers the selected pads from
- * LP to digital control. Selecting either GPIO12 or GPIO13 releases both
- * USB Serial/JTAG pads and can disconnect the console or debugger.
+ * @warning GPIO0 through GPIO7 require digital/IO MUX ownership when configured
+ * through this API. Coordinate that ownership with callers using gpio_lp.h.
+ * Selecting either GPIO12 or GPIO13 releases both USB Serial/JTAG pads and
+ * can disconnect the console or debugger.
  *
  * @param config Settings used only during this call.
  * @return True on success. A null pointer, empty mask, bit 31 or invalid
@@ -116,8 +119,9 @@ void gpio_interrupt_clear(GpioPinMask pin_mask);
  * @brief Configure selected GPIOs with no pulls, filter or interrupts.
  *
  * Uses nominal 20 mA drive. Push-pull outputs start low and open-drain
- * outputs start released. The pad ownership and USB effects described by
- * gpio_configure() also apply here.
+ * outputs start released. The main IO MUX pad ownership and USB effects
+ * described by gpio_configure() also apply here. Use gpio_lp_pin_mode()
+ * for LP IO MUX control instead.
  *
  * @param pin_mask One or more GPIO_MASK_n bits.
  * @param mode Input and output behavior for the pin.
