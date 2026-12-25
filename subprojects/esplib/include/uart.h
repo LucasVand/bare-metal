@@ -1,7 +1,6 @@
 
 #pragma once
 
-#include "uart/uart_hal.h"
 #include <stddef.h>
 #include <stdint.h>
 

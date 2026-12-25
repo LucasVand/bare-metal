@@ -13,7 +13,10 @@ fi
 if (( $# == 1 )); then
   port="$1"
 else
-  if ! port="$(python3 - <<'PY'
+  # The native USB Serial/JTAG interface is identified by its USB serial
+  # number, not the /dev/cu.usbmodem* suffix that macOS can renumber.
+  target_serial="${TIO_USB_SERIAL:-48:F6:EE:C3:3E:98}"
+  if ! port="$(python3 - "$target_serial" <<'PY'
 import sys
 
 try:
@@ -25,20 +28,34 @@ except ImportError:
     )
     sys.exit(1)
 
+target_serial = sys.argv[1].upper()
 ports = [
-    port.device
+    port
     for port in list_ports.comports()
-    if port.vid == 0x303A and port.pid == 0x1001
+    if port.vid == 0x303A
+    and port.pid == 0x1001
+    and (
+        not target_serial
+        or (port.serial_number or "").upper() == target_serial
+    )
 ]
 
 if len(ports) == 1:
-    print(ports[0])
+    print(ports[0].device)
 elif len(ports) > 1:
     print(
         "Multiple ESP USB Serial/JTAG ports found; pass one explicitly:",
         file=sys.stderr,
     )
-    print(*ports, sep="\n", file=sys.stderr)
+    for port in ports:
+        print(port.device, sep="\n", file=sys.stderr)
+    sys.exit(1)
+elif target_serial:
+    print(
+        f"No ESP USB Serial/JTAG port with serial {target_serial} found; "
+        "set TIO_USB_SERIAL or pass a serial port explicitly.",
+        file=sys.stderr,
+    )
     sys.exit(1)
 else:
     print("No ESP USB Serial/JTAG port found; pass a serial port explicitly.", file=sys.stderr)

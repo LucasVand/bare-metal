@@ -1,18 +1,18 @@
 #include "uart.h"
+#include "uart/uart_hal.h"
 
 #include <stddef.h>
 #include <stdint.h>
 
 uint8_t uart_rx_fifo_count(uint32_t uart) {
-  volatile uint32_t *status = uart_reg(uart, UART_STATUS_REG);
-  return (uint8_t)(*status & 0xFF);
+  return (uint8_t)uart_controller(uart)->status.bits.rxfifo_cnt;
 }
 
 uint8_t uart_rx_byte(uint32_t uart) {
   while (uart_rx_fifo_count(uart) == 0) {
   }
 
-  return *uart_reg(uart, UART_FIFO_REG);
+  return (uint8_t)uart_controller(uart)->fifo.val;
 }
 
 size_t uart_rx(void *data, size_t size, uint32_t uart) {

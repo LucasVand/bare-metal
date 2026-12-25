@@ -1,512 +1,683 @@
 /**
  * @file uart_hal.h
- * @brief ESP32-C6 HP UART0 and UART1 register offsets.
+ * @brief ESP32-C6 HP UART0 and UART1 register definitions.
  *
- * Each controller has separate 128-byte transmit and receive FIFOs. Configure
- * the APB and function clocks and route the pads first. Access registers as
- * aligned 32-bit words. Offsets are relative to the selected controller base.
- * The helpers return pointers and do not validate addresses or wait for
- * hardware.
+ * UART0 and UART1 have the same 0xA0-byte register layout and separate
+ * 128-byte transmit and receive FIFOs. Enable the peripheral and function
+ * clocks, release reset, and route the pads before using either controller.
+ * Each register is an aligned 32-bit word. Use the `val` member for a whole
+ * register access and the `bits` member for named fields. FIFO reads consume
+ * received bytes; FIFO writes enqueue transmit bytes.
  *
- * Before editing synchronized registers, wait until UART_REG_UPDATE_REG bit 0
- * reads zero. Configure the fields marked SYNC, then write 1 to that bit and
- * wait for hardware to clear it before relying on the new settings. One bit
- * time is the reciprocal of the configured baud rate.
- *
- * RO means read only. R/W means read and write. WT fields act when written
- * with 1. Use direct masks for interrupt acknowledgement. Leave reserved bits
- * alone. Serialize shared configuration writes and give each FIFO a single
- * owner or protect access.
+ * Registers marked SYNC stage configuration in the APB clock domain. Wait for
+ * `reg_update.bits.update` to clear, change the staged fields, set the update
+ * bit, then wait for hardware to clear it before relying on the new settings.
+ * Use `val` for FIFO accesses and write-one or self-clearing controls; a
+ * bitfield assignment may read the register before writing it. Keep reserved
+ * fields unchanged. Serialize shared register changes and give each FIFO a
+ * single owner or protect access.
  */
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 
-/** First HP UART register bank. Add one of the byte offsets below. */
-#define UART0_BASE 0x60000000
-/** Second HP UART register bank. Uses the same offsets as UART0. */
-#define UART1_BASE 0x60001000
+/** First HP UART register bank. */
+#define UART0_BASE UINT32_C(0x60000000)
+/** Second HP UART register bank. */
+#define UART1_BASE UINT32_C(0x60001000)
 
 /**
- * Form a volatile register pointer from a controller base and byte offset.
- * Dereference once per transaction. Reading UART_FIFO_REG consumes data.
+ * UART_INT_RAW_REG (0x04), UART_INT_ST_REG (0x08), UART_INT_ENA_REG (0x0c)
+ * and UART_INT_CLR_REG (0x10) share these bit positions. Raw status resets to
+ * 0x00000002; masked status and enables reset to zero. INT_CLR is
+ * write-one-to-clear.
  */
-#define UART_REG(base, offset) ((volatile unsigned int *)((base) + (offset)))
+typedef union {
+  uint32_t val;
+  struct {
+    /** [0] RX FIFO count is above its configured full threshold. */
+    uint32_t rxfifo_full : 1;
+    /** [1] TX FIFO count is below its configured empty threshold. */
+    uint32_t txfifo_empty : 1;
+    /** [2] Parity error detected in received data. */
+    uint32_t parity_err : 1;
+    /** [3] Frame-format error detected in received data. */
+    uint32_t frm_err : 1;
+    /** [4] A received byte was lost because the RX FIFO was full. */
+    uint32_t rxfifo_ovf : 1;
+    /** [5] DSR input changed state. */
+    uint32_t dsr_chg : 1;
+    /** [6] CTS input changed state. */
+    uint32_t cts_chg : 1;
+    /** [7] RX remained low for a full character after a stop bit. */
+    uint32_t brk_det : 1;
+    /** [8] RX idle timeout elapsed after at least one byte arrived. */
+    uint32_t rxfifo_tout : 1;
+    /** [9] XON character received while software flow control is enabled. */
+    uint32_t sw_xon : 1;
+    /** [10] XOFF character received while software flow control is enabled. */
+    uint32_t sw_xoff : 1;
+    /** [11] Glitch detected while receiving a start bit. */
+    uint32_t glitch_det : 1;
+    /** [12] Transmitter finished sending the configured break characters. */
+    uint32_t tx_brk_done : 1;
+    /** [13] Configured post-transmit idle interval elapsed. */
+    uint32_t tx_brk_idle_done : 1;
+    /** [14] All bytes and the final stop bit have left the transmitter. */
+    uint32_t tx_done : 1;
+    /** [15] Parity error detected in RS-485 mode. */
+    uint32_t rs485_parity_err : 1;
+    /** [16] Frame error detected in RS-485 mode. */
+    uint32_t rs485_frm_err : 1;
+    /** [17] TX/RX collision detected in RS-485 mode. */
+    uint32_t rs485_clash : 1;
+    /** [18] Configured repeated AT command character sequence detected. */
+    uint32_t at_cmd_char_det : 1;
+    /** [19] UART receive activity triggered the configured wake condition. */
+    uint32_t wakeup : 1;
+    uint32_t reserved_20 : 12;
+  } bits;
+} UartIntReg;
+
+/** UART_FIFO_REG at offset 0x00 (R/W). Reset value 0. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [7:0] Read one received byte or write one byte to the TX FIFO. */
+    uint32_t rdwr_byte : 8;
+    uint32_t reserved_8 : 24;
+  } bits;
+} UartFifoReg;
 
 /**
- * @brief Resolve a UART register without accessing the device.
- * @param base UART0_BASE or UART1_BASE.
- * @param offset Aligned byte offset within the chosen bank.
- * @return Volatile word pointer. No bounds or access checks are performed.
+ * UART_CLKDIV_SYNC_REG at offset 0x14 (R/W, synchronized). Reset value 0x2b6
+ * with fractional divisor zero.
  */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [11:0] Integer baud divisor; reset value 0x2b6. */
+    uint32_t clkdiv : 12;
+    uint32_t reserved_12 : 8;
+    /** [23:20] Fractional divisor in sixteenths; reset value 0. */
+    uint32_t clkdiv_frag : 4;
+    uint32_t reserved_24 : 8;
+  } bits;
+} UartClkdivReg;
+
+/** UART_RX_FILT_REG at offset 0x18 (R/W). Reset value 0x00000008. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [7:0] Reject RX pulses shorter than this many UART clock cycles. */
+    uint32_t glitch_filt : 8;
+    /** [8] Enable the RX glitch filter; reset value 0. */
+    uint32_t glitch_filt_en : 1;
+    uint32_t reserved_9 : 23;
+  } bits;
+} UartRxFiltReg;
+
+/** UART_STATUS_REG at offset 0x1c (RO). Reset value 0xe000c000. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [7:0] Number of received bytes waiting in the RX FIFO. */
+    uint32_t rxfifo_cnt : 8;
+    uint32_t reserved_8 : 5;
+    /** [13] Sampled internal DSR input level. */
+    uint32_t dsrn : 1;
+    /** [14] Sampled internal CTS input level. */
+    uint32_t ctsn : 1;
+    /** [15] Sampled internal RXD input level. */
+    uint32_t rxd : 1;
+    /** [23:16] Number of bytes waiting in the TX FIFO. */
+    uint32_t txfifo_cnt : 8;
+    uint32_t reserved_24 : 5;
+    /** [29] Internal DTR output level. */
+    uint32_t dtrn : 1;
+    /** [30] Internal RTS output level. */
+    uint32_t rtsn : 1;
+    /** [31] Internal TXD output level. */
+    uint32_t txd : 1;
+  } bits;
+} UartStatusReg;
+
+/**
+ * UART_CONF0_SYNC_REG at offset 0x20 (R/W, synchronized). Reset value
+ * 0x0010001c selects 8 data bits, one stop bit, and enabled UART memory clock;
+ * other controls are clear.
+ */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [0] Parity value: 0 even, 1 odd; used when parity is enabled. */
+    uint32_t parity : 1;
+    /** [1] Enable parity generation and checking; reset value 0. */
+    uint32_t parity_en : 1;
+    /** [3:2] Data bits: 0=5, 1=6, 2=7, 3=8; reset value 3. */
+    uint32_t bit_num : 2;
+    /** [5:4] Stop bits: 1=1, 2=1.5, 3=2; zero is invalid. */
+    uint32_t stop_bit_num : 2;
+    /** [6] Send break characters after queued TX data. */
+    uint32_t txd_brk : 1;
+    /** [7] Enable IrDA half-duplex operation. */
+    uint32_t irda_dplx : 1;
+    /** [8] Enable the IrDA transmitter. */
+    uint32_t irda_tx_en : 1;
+    /** [9] Select the IrDA transmitter pulse-width control behavior. */
+    uint32_t irda_wctl : 1;
+    /** [10] Invert the IrDA TX signal. */
+    uint32_t irda_tx_inv : 1;
+    /** [11] Invert the IrDA RX signal. */
+    uint32_t irda_rx_inv : 1;
+    /** [12] Loop TXD/RTS/DTR signals back to RXD/CTS/DSR. */
+    uint32_t loopback : 1;
+    /** [13] Enable CTS-based transmit flow control. */
+    uint32_t tx_flow_en : 1;
+    /** [14] Enable IrDA protocol operation. */
+    uint32_t irda_en : 1;
+    /** [15] Invert RXD before frame decoding. */
+    uint32_t rxd_inv : 1;
+    /** [16] Invert TXD output. */
+    uint32_t txd_inv : 1;
+    /** [17] Disable RX data overflow detection. */
+    uint32_t dis_rx_dat_ovf : 1;
+    /** [18] Discard received bytes that have parity or frame errors. */
+    uint32_t err_wr_mask : 1;
+    /** [19] Enable automatic baud-rate measurement. */
+    uint32_t autobaud_en : 1;
+    /** [20] Enable UART memory clock gating; reset value 1. */
+    uint32_t mem_clk_en : 1;
+    /** [21] Software RTS state; automatic RX flow control can override it. */
+    uint32_t sw_rts : 1;
+    /** [22] Write one to reset the RX FIFO; clear for normal reception. */
+    uint32_t rxfifo_rst : 1;
+    /** [23] Write one to reset the TX FIFO; clear for normal transmission. */
+    uint32_t txfifo_rst : 1;
+    uint32_t reserved_24 : 8;
+  } bits;
+} UartConf0Reg;
+
+/**
+ * UART_CONF1_REG at offset 0x24 (R/W). Reset value 0x00006060 sets RX/TX
+ * thresholds to 0x60; polarity, software DTR, and clock override reset to zero.
+ */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [7:0] RX FIFO count above which RXFIFO_FULL_INT is raised. */
+    uint32_t rxfifo_full_thrhd : 8;
+    /** [15:8] TX FIFO count below which TXFIFO_EMPTY_INT is raised. */
+    uint32_t txfifo_empty_thrhd : 8;
+    /** [16] Invert CTS input. */
+    uint32_t cts_inv : 1;
+    /** [17] Invert DSR input. */
+    uint32_t dsr_inv : 1;
+    /** [18] Invert RTS output. */
+    uint32_t rts_inv : 1;
+    /** [19] Invert DTR output. */
+    uint32_t dtr_inv : 1;
+    /** [20] Software DTR output state. */
+    uint32_t sw_dtr : 1;
+    /** [21] Force the register clock on; zero allows write-only clocking. */
+    uint32_t clk_en : 1;
+    uint32_t reserved_22 : 10;
+  } bits;
+} UartConf1Reg;
+
+/** UART_HWFC_CONF_SYNC_REG at offset 0x2c (R/W, synchronized). Reset value 0.
+ */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [7:0] RX occupancy threshold that raises RTS. */
+    uint32_t rx_flow_thrhd : 8;
+    /** [8] Enable automatic RTS control; zero selects software RTS. */
+    uint32_t rx_flow_en : 1;
+    uint32_t reserved_9 : 23;
+  } bits;
+} UartHwfcConfReg;
+
+/** UART_SLEEP_CONF0_REG at offset 0x30 (R/W). All wake bytes reset to zero. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [7:0] Wake pattern byte 1. */
+    uint32_t wk_char1 : 8;
+    /** [15:8] Wake pattern byte 2. */
+    uint32_t wk_char2 : 8;
+    /** [23:16] Wake pattern byte 3. */
+    uint32_t wk_char3 : 8;
+    /** [31:24] Wake pattern byte 4. */
+    uint32_t wk_char4 : 8;
+  } bits;
+} UartSleepConf0Reg;
+
+/** UART_SLEEP_CONF1_REG at offset 0x34 (R/W). Wake byte 0 resets to zero. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [7:0] Wake pattern byte 0. */
+    uint32_t wk_char0 : 8;
+    uint32_t reserved_8 : 24;
+  } bits;
+} UartSleepConf1Reg;
+
+/** UART_SLEEP_CONF2_REG at offset 0x38 (R/W). Reset value 0x001404f0. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [9:0] Mode 0 edge threshold; wake occurs at this count plus three. */
+    uint32_t active_threshold : 10;
+    /** [17:10] Mode 1 RX FIFO occupancy threshold. */
+    uint32_t rx_wake_up_thrhd : 8;
+    /** [20:18] Mode 3 wake pattern length, from one through five bytes. */
+    uint32_t wk_char_num : 3;
+    /** [25:21] One skips the matching wake pattern byte. */
+    uint32_t wk_char_mask : 5;
+    /** [27:26] 0 edges, 1 RX FIFO threshold, 2 start bit, 3 byte sequence. */
+    uint32_t wk_mode_sel : 2;
+    uint32_t reserved_28 : 4;
+  } bits;
+} UartSleepConf2Reg;
+
+/** UART_SWFC_CONF0_SYNC_REG at 0x3c (R/W, synchronized). Reset value 0x1311. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [7:0] Transmitted XON character; reset value 0x11. */
+    uint32_t xon_char : 8;
+    /** [15:8] Transmitted XOFF character; reset value 0x13. */
+    uint32_t xoff_char : 8;
+    /** [16] Permit XON/XOFF output while TX is flow-controlled. */
+    uint32_t xon_xoff_still_send : 1;
+    /** [17] Enable software XON/XOFF flow control. */
+    uint32_t sw_flow_con_en : 1;
+    /** [18] Remove XON/XOFF bytes from the RX FIFO. */
+    uint32_t xonoff_del : 1;
+    /** [19] Force the transmitter to resume. */
+    uint32_t force_xon : 1;
+    /** [20] Force the transmitter to pause. */
+    uint32_t force_xoff : 1;
+    /** [21] Send XON after the current byte; hardware clears this request. */
+    uint32_t send_xon : 1;
+    /** [22] Send XOFF after the current byte; hardware clears this request. */
+    uint32_t send_xoff : 1;
+    uint32_t reserved_23 : 9;
+  } bits;
+} UartSwfcConf0Reg;
+
+/** UART_SWFC_CONF1_REG at offset 0x40 (R/W). Reset value 0x0000e000. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [7:0] Send XON when RX occupancy drops below this count. */
+    uint32_t xon_threshold : 8;
+    /** [15:8] Send XOFF when RX occupancy rises above this count. */
+    uint32_t xoff_threshold : 8;
+    uint32_t reserved_16 : 16;
+  } bits;
+} UartSwfcConf1Reg;
+
+/** UART_TXBRK_CONF_SYNC_REG at 0x44 (R/W, synchronized). Reset value 0x0a. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [7:0] Number of NULL characters emitted when TXD_BRK is enabled. */
+    uint32_t tx_brk_num : 8;
+    uint32_t reserved_8 : 24;
+  } bits;
+} UartTxbrkConfReg;
+
+/** UART_IDLE_CONF_SYNC_REG at 0x48 (R/W, synchronized). Reset value 0x00040100.
+ */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [9:0] RX idle bit times that terminate a received frame. */
+    uint32_t rx_idle_thrhd : 10;
+    /** [19:10] Minimum TX idle bit times between transfers. */
+    uint32_t tx_idle_num : 10;
+    uint32_t reserved_20 : 12;
+  } bits;
+} UartIdleConfReg;
+
+/** UART_RS485_CONF_SYNC_REG at 0x4c (R/W, synchronized). Reset value 0. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [0] Enable RS-485 mode. */
+    uint32_t rs485_en : 1;
+    /** [1] Delay TX start by one bit time. */
+    uint32_t dl0_en : 1;
+    /** [2] Delay TX end by one bit time. */
+    uint32_t dl1_en : 1;
+    /** [3] Keep RX active during TX for bus monitoring. */
+    uint32_t rs485tx_rx_en : 1;
+    /** [4] Permit TX while RX is active. */
+    uint32_t rs485rxby_tx_en : 1;
+    /** [5] RX data delay in bit times. */
+    uint32_t rs485_rx_dly_num : 1;
+    /** [9:6] TX data delay in bit times. */
+    uint32_t rs485_tx_dly_num : 4;
+    uint32_t reserved_10 : 22;
+  } bits;
+} UartRs485ConfReg;
+
+/** UART_AT_CMD_PRECNT_SYNC_REG at 0x50 (R/W, synchronized). Reset value 0x0901.
+ */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [15:0] Required idle bit times before the first AT command byte. */
+    uint32_t pre_idle_num : 16;
+    uint32_t reserved_16 : 16;
+  } bits;
+} UartAtCmdPrecntReg;
+
+/** UART_AT_CMD_POSTCNT_SYNC_REG at 0x54 (R/W, synchronized). Reset value
+ * 0x0901. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [15:0] Idle bit times required after an AT command sequence. */
+    uint32_t post_idle_num : 16;
+    uint32_t reserved_16 : 16;
+  } bits;
+} UartAtCmdPostcntReg;
+
+/** UART_AT_CMD_GAPTOUT_SYNC_REG at 0x58 (R/W, synchronized). Reset value 11. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [15:0] Maximum bit-time gap between consecutive command characters. */
+    uint32_t rx_gap_tout : 16;
+    uint32_t reserved_16 : 16;
+  } bits;
+} UartAtCmdGapToutReg;
+
+/** UART_AT_CMD_CHAR_SYNC_REG at 0x5c (R/W, synchronized). Reset value
+ * 0x0000032b. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [7:0] Command character to detect; reset value is ASCII '+'. */
+    uint32_t at_cmd_char : 8;
+    /** [15:8] Consecutive matches required to raise AT_CMD_CHAR_DET_INT. */
+    uint32_t char_num : 8;
+    uint32_t reserved_16 : 16;
+  } bits;
+} UartAtCmdCharReg;
+
+/** UART_TOUT_CONF_SYNC_REG at 0x64 (R/W, synchronized). Reset value 0x0028. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [0] Enable RX timeout detection. */
+    uint32_t rx_tout_en : 1;
+    uint32_t reserved_1 : 1;
+    /** [11:2] Idle bit times before RXFIFO_TOUT_INT is raised. */
+    uint32_t rx_tout_thrhd : 10;
+    uint32_t reserved_12 : 20;
+  } bits;
+} UartToutConfReg;
+
+/** UART_MEM_TX_STATUS_REG at 0x68 (RO). Reset value 0. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [7:0] TX FIFO SRAM write offset. */
+    uint32_t tx_sram_waddr : 8;
+    uint32_t reserved_8 : 1;
+    /** [16:9] TX FIFO SRAM read offset. */
+    uint32_t tx_sram_raddr : 8;
+    uint32_t reserved_17 : 15;
+  } bits;
+} UartMemTxStatusReg;
+
+/** UART_MEM_RX_STATUS_REG at 0x6c (RO). Reset value 0x00010080. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [7:0] RX FIFO SRAM read offset. */
+    uint32_t rx_sram_raddr : 8;
+    uint32_t reserved_8 : 1;
+    /** [16:9] RX FIFO SRAM write offset. */
+    uint32_t rx_sram_waddr : 8;
+    uint32_t reserved_17 : 15;
+  } bits;
+} UartMemRxStatusReg;
+
+/** UART_FSM_STATUS_REG at 0x70 (RO). Reset value 0. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [3:0] RX state code; numeric state mapping is not defined here. */
+    uint32_t st_urx_out : 4;
+    /** [7:4] TX state code; use TX_DONE_INT to detect completed TX. */
+    uint32_t st_utx_out : 4;
+    uint32_t reserved_8 : 24;
+  } bits;
+} UartFsmStatusReg;
+
+/** UART_POSPULSE_REG at 0x74 (RO). Reset value 0x00000fff. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [11:0] Minimum rising-edge pulse interval in UART clock cycles. */
+    uint32_t posedge_min_cnt : 12;
+    uint32_t reserved_12 : 20;
+  } bits;
+} UartPospulseReg;
+
+/** UART_NEGPULSE_REG at 0x78 (RO). Reset value 0x00000fff. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [11:0] Minimum falling-edge pulse interval in UART clock cycles. */
+    uint32_t negedge_min_cnt : 12;
+    uint32_t reserved_12 : 20;
+  } bits;
+} UartNegpulseReg;
+
+/** UART_LOWPULSE_REG at 0x7c (RO). Reset value 0x00000fff. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [11:0] Measured low interval in APB clock cycles. */
+    uint32_t lowpulse_min_cnt : 12;
+    uint32_t reserved_12 : 20;
+  } bits;
+} UartLowpulseReg;
+
+/** UART_HIGHPULSE_REG at 0x80 (RO). Reset value 0x00000fff. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [11:0] Measured high interval in APB clock cycles. */
+    uint32_t highpulse_min_cnt : 12;
+    uint32_t reserved_12 : 20;
+  } bits;
+} UartHighpulseReg;
+
+/** UART_RXD_CNT_REG at 0x84 (RO). Reset value 0. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [9:0] Number of RXD edge transitions observed. */
+    uint32_t rxd_edge_cnt : 10;
+    uint32_t reserved_10 : 22;
+  } bits;
+} UartRxdCntReg;
+
+/** UART_CLK_CONF_REG at 0x88 (R/W). Reset value 0x03000000. */
+typedef union {
+  uint32_t val;
+  struct {
+    uint32_t reserved_0 : 24;
+    /** [24] Enable the TX core clock; reset value 1. */
+    uint32_t tx_sclk_en : 1;
+    /** [25] Enable the RX core clock; reset value 1. */
+    uint32_t rx_sclk_en : 1;
+    /** [26] Pulse high then low to reset the TX core. */
+    uint32_t tx_rst_core : 1;
+    /** [27] Pulse high then low to reset the RX core. */
+    uint32_t rx_rst_core : 1;
+    uint32_t reserved_28 : 4;
+  } bits;
+} UartClkConfReg;
+
+/** UART_DATE_REG at 0x8c (R/W). Reset value 0x02201260. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [31:0] UART revision value; reset value 0x02201260. */
+    uint32_t date : 32;
+  } bits;
+} UartDateReg;
+
+/** UART_AFIFO_STATUS_REG at 0x90 (RO). Reset value 0x0000000a. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [0] TX async FIFO full. */
+    uint32_t tx_afifo_full : 1;
+    /** [1] TX async FIFO empty; reset value 1. */
+    uint32_t tx_afifo_empty : 1;
+    /** [2] RX async FIFO full. */
+    uint32_t rx_afifo_full : 1;
+    /** [3] RX async FIFO empty; reset value 1. */
+    uint32_t rx_afifo_empty : 1;
+    uint32_t reserved_4 : 28;
+  } bits;
+} UartAfifoStatusReg;
+
+/** UART_REG_UPDATE_REG at 0x98 (WT). Reset value 0. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [0] Write one to apply staged SYNC fields; hardware clears on
+     * completion. */
+    uint32_t update : 1;
+    uint32_t reserved_1 : 31;
+  } bits;
+} UartRegUpdateReg;
+
+/** UART_ID_REG at 0x9c (R/W). Reset value 0x00000500. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [31:0] UART identifier value; reset value 0x500. */
+    uint32_t id : 32;
+  } bits;
+} UartIdReg;
+
+/**
+ * Memory map shared by UART0 and UART1. Reserved words preserve the hardware
+ * offsets. `const` members are read-only status registers.
+ */
+typedef struct {
+  UartFifoReg fifo;                       // 0x00 R/W
+  UartIntReg int_raw;                     // 0x04 raw status, reset 0x2
+  const UartIntReg int_st;                // 0x08 RO, reset 0
+  UartIntReg int_ena;                     // 0x0c R/W, reset 0
+  UartIntReg int_clr;                     // 0x10 WT, write one to clear
+  UartClkdivReg clkdiv;                   // 0x14
+  UartRxFiltReg rx_filt;                  // 0x18
+  const UartStatusReg status;             // 0x1c
+  UartConf0Reg conf0;                     // 0x20
+  UartConf1Reg conf1;                     // 0x24
+  uint32_t reserved_28;                   // 0x28
+  UartHwfcConfReg hwfc_conf;              // 0x2c
+  UartSleepConf0Reg sleep_conf0;          // 0x30
+  UartSleepConf1Reg sleep_conf1;          // 0x34
+  UartSleepConf2Reg sleep_conf2;          // 0x38
+  UartSwfcConf0Reg swfc_conf0;            // 0x3c
+  UartSwfcConf1Reg swfc_conf1;            // 0x40
+  UartTxbrkConfReg txbrk_conf;            // 0x44
+  UartIdleConfReg idle_conf;              // 0x48
+  UartRs485ConfReg rs485_conf;            // 0x4c
+  UartAtCmdPrecntReg at_cmd_precnt;       // 0x50
+  UartAtCmdPostcntReg at_cmd_postcnt;     // 0x54
+  UartAtCmdGapToutReg at_cmd_gaptout;     // 0x58
+  UartAtCmdCharReg at_cmd_char;           // 0x5c
+  uint32_t reserved_60;                   // 0x60
+  UartToutConfReg tout_conf;              // 0x64
+  const UartMemTxStatusReg mem_tx_status; // 0x68
+  const UartMemRxStatusReg mem_rx_status; // 0x6c
+  const UartFsmStatusReg fsm_status;      // 0x70
+  const UartPospulseReg pospulse;         // 0x74
+  const UartNegpulseReg negpulse;         // 0x78
+  const UartLowpulseReg lowpulse;         // 0x7c
+  const UartHighpulseReg highpulse;       // 0x80
+  const UartRxdCntReg rxd_cnt;            // 0x84
+  UartClkConfReg clk_conf;                // 0x88
+  UartDateReg date;                       // 0x8c
+  const UartAfifoStatusReg afifo_status;  // 0x90
+  uint32_t reserved_94;                   // 0x94
+  UartRegUpdateReg reg_update;            // 0x98
+  UartIdReg id;                           // 0x9c
+} UartRegisters;
+
+/** Typed UART0 register-bank pointer. */
+#define UART0 ((volatile UartRegisters *)(uintptr_t)UART0_BASE)
+/** Typed UART1 register-bank pointer. */
+#define UART1 ((volatile UartRegisters *)(uintptr_t)UART1_BASE)
+
+/** Resolve UART0 or UART1 base to its typed register bank. */
+static inline volatile UartRegisters *uart_controller(uint32_t base) {
+  return (volatile UartRegisters *)(uintptr_t)base;
+}
+
+/** Resolve a raw UART register byte offset. Retained for low-level callers. */
 volatile uint32_t *uart_reg(uint32_t base, uint32_t offset);
+/** Form a volatile pointer from a UART base and a byte offset. */
+#define UART_REG(base, offset)                                                 \
+  ((volatile uint32_t *)(uintptr_t)((base) + (offset)))
 
-/**
- * @brief Offset 0x00. Read the low byte to remove one received byte. Write a
- * byte to bits 7 through 0 to enqueue it for transmission. Check the RX count
- * or available TX capacity first. Bits 31 through 8 are reserved.
- */
-#define UART_FIFO_REG 0x00
+/** Byte offsets retained for callers using uart_reg(); typed code uses
+ * UartRegisters. */
+#define UART_FIFO_REG 0x00u
+#define UART_INT_RAW_REG 0x04u
+#define UART_INT_ST_REG 0x08u
+#define UART_INT_ENA_REG 0x0cu
+#define UART_INT_CLR_REG 0x10u
+#define UART_CLKDIV_SYNC_REG 0x14u
+#define UART_RX_FILT_REG 0x18u
+#define UART_STATUS_REG 0x1cu
+#define UART_CONF0_SYNC_REG 0x20u
+#define UART_CONF1_REG 0x24u
+#define UART_HWFC_CONF_SYNC_REG 0x2cu
+#define UART_SLEEP_CONF0_REG 0x30u
+#define UART_SLEEP_CONF1_REG 0x34u
+#define UART_SLEEP_CONF2_REG 0x38u
+#define UART_SWFC_CONF0_SYNC_REG 0x3cu
+#define UART_SWFC_CONF1_REG 0x40u
+#define UART_TXBRK_CONF_SYNC_REG 0x44u
+#define UART_IDLE_CONF_SYNC_REG 0x48u
+#define UART_RS485_CONF_SYNC_REG 0x4cu
+#define UART_AT_CMD_PRECNT_SYNC_REG 0x50u
+#define UART_AT_CMD_POSTCNT_SYNC_REG 0x54u
+#define UART_AT_CMD_GAPTOUT_SYNC_REG 0x58u
+#define UART_AT_CMD_CHAR_SYNC_REG 0x5cu
+#define UART_TOUT_CONF_SYNC_REG 0x64u
+#define UART_MEM_TX_STATUS_REG 0x68u
+#define UART_MEM_RX_STATUS_REG 0x6cu
+#define UART_FSM_STATUS_REG 0x70u
+#define UART_POSPULSE_REG 0x74u
+#define UART_NEGPULSE_REG 0x78u
+#define UART_LOWPULSE_REG 0x7cu
+#define UART_HIGHPULSE_REG 0x80u
+#define UART_RXD_CNT_REG 0x84u
+#define UART_CLK_CONF_REG 0x88u
+#define UART_DATE_REG 0x8cu
+#define UART_AFIFO_STATUS_REG 0x90u
+#define UART_REG_UPDATE_REG 0x98u
+#define UART_ID_REG 0x9cu
 
-/**
- * @brief Offset 0x04. Unmasked event flags. Hardware sets flags even when
- * delivery is disabled. Acknowledge with UART_INT_CLR_REG. The same bit
- * positions apply to INT_ST, INT_ENA and INT_CLR. The reset values below apply
- * to raw status only.
- * - [0] RXFIFO_FULL_INT — RX FIFO byte count exceeds RXFIFO_FULL_THRHD. Reset
- *     value 0.
- * - [1] TXFIFO_EMPTY_INT — TX FIFO byte count is below TXFIFO_EMPTY_THRHD. Use
- *     this to refill the FIFO. Reset value 1.
- * - [2] PARITY_ERR_INT — Parity error detected in received data. Reset value
- *     0.
- * - [3] FRM_ERR_INT — Frame format error detected by receiver. Reset value 0.
- * - [4] RXFIFO_OVF_INT — Receiver got more data than the FIFO can store. Reset
- *     value 0.
- * - [5] DSR_CHG_INT — Edge detected on the DSRn input. Reset value 0.
- * - [6] CTS_CHG_INT — Edge detected on the CTSn input. Reset value 0.
- * - [7] BRK_DET_INT — Break detected (line low for a full NULL char after stop
- *     bits). Reset value 0.
- * - [8] RXFIFO_TOUT_INT — After at least one byte arrived, the bus remained
- *     idle for RX_TOUT_THRHD bit times. Reset value 0.
- * - [9] SW_XON_INT — XON char received (SW_FLOW_CON_EN=1). Reset value 0.
- * - [10] SW_XOFF_INT — XOFF char received (SW_FLOW_CON_EN=1). Reset value 0.
- * - [11] GLITCH_DET_INT — The receiver detected a glitch in the middle of the
- *     start bit. Reset value 0.
- * - [12] TX_BRK_DONE_INT — Transmitter finished the NULL chars sent after TX
- *     data. Reset value 0.
- * - [13] TX_BRK_IDLE_DONE_INT — The required idle interval elapsed after the
- *     final data bit. Reset value 0.
- * - [14] TX_DONE_INT — All data in the TX FIFO has been sent. Reset value 0.
- * - [15] RS485_PARITY_ERR_INT — Parity error in RS-485 mode. Reset value 0.
- * - [16] RS485_FRM_ERR_INT — Frame error in RS-485 mode. Reset value 0.
- * - [17] RS485_CLASH_INT — TX/RX collision detected in RS-485 mode. Reset
- *     value 0.
- * - [18] AT_CMD_CHAR_DET_INT — The required command character sequence and
- *     timing matched. Reset value 0.
- * - [19] WAKEUP_INT — UART wake occurred. Reset value 0.
- * - [31:20] Reserved.
- */
-#define UART_INT_RAW_REG 0x04
-
-/**
- * @brief Offset 0x08. RO. Each bit 0 through 19 equals the raw event AND its
- * enable. Use the UART_INT_RAW_REG event list. Bits 31 through 20 are
- * reserved.
- */
-#define UART_INT_ST_REG 0x08
-
-/**
- * @brief Offset 0x0C. R/W. Set each bit 0 through 19 to forward its raw event
- * to masked status. Clear to mask without acknowledging it. All enables reset
- * to zero. Bits 31 through 20 are reserved.
- */
-#define UART_INT_ENA_REG 0x0C
-
-/**
- * @brief Offset 0x10. WT. Write 1 per serviced event in bits 0 through 19
- * using the UART_INT_RAW_REG positions. Zeros preserve other pending events.
- * Bits 31 through 20 are reserved.
- */
-#define UART_INT_CLR_REG 0x10
-
-/**
- * @brief Offset 0x14. R/W, SYNC. Baud rate equals UART function clock
- * frequency divided by (CLKDIV + CLKDIV_FRAG / 16). Account for any upstream
- * PCR division first.
- * - [11:0] UART_CLKDIV — Integer part of the baud divisor. Reset value 0x2b6.
- * - [19:12] Reserved.
- * - [23:20] UART_CLKDIV_FRAG — Fractional divider in sixteenths. Reset value
- *     0x0.
- * - [31:24] Reserved.
- */
-#define UART_CLKDIV_SYNC_REG 0x14
-
-/**
- * @brief Offset 0x18. R/W. Reject short RX pulses before decoding frames.
- * - [7:0] UART_GLITCH_FILT — Reject pulses shorter than this number of UART
- *     core clock cycles. Reset value 0x8.
- * - [8] UART_GLITCH_FILT_EN — Enable the RX signal filter. Reset value 0.
- * - [31:9] Reserved.
- */
-#define UART_RX_FILT_REG 0x18
-
-/**
- * @brief Offset 0x1C. RO. Snapshot of FIFO occupancy in bytes and internal
- * line levels. A zero TX count alone does not confirm that the last stop bit
- * has left the pin.
- * - [31] UART_TXD — Level of the internal TxD signal. Reset value 1.
- * - [30] UART_RTSN — Level of the internal RTS (rtsn_out) signal. Reset value
- *     1.
- * - [29] UART_DTRN — Level of the internal DTR (dtrn_out) signal. Reset value
- *     1.
- * - [28:24] Reserved.
- * - [23:16] UART_TXFIFO_CNT — Number of valid data bytes in the TX FIFO. Reset
- *     value 0.
- * - [15] UART_RXD — Level of the internal RxD signal. Reset value 1.
- * - [14] UART_CTSN — Level of the internal CTS (ctsn_in) signal. Reset value
- *     1.
- * - [13] UART_DSRN — Level of the internal DSR (dsrn_in) signal. Reset value
- *     0.
- * - [12:8] Reserved.
- * - [7:0] UART_RXFIFO_CNT — Number of valid data bytes in the RX FIFO. Reset
- *     value 0.
- */
-#define UART_STATUS_REG 0x1C
-
-/**
- * @brief Offset 0x20. R/W, SYNC. Configure framing, line inversion, loopback,
- * IrDA and FIFO resets. For 8N1 use data code 3, parity disabled and stop code
- * 1.
- * - [0] UART_PARITY — Zero selects even parity and one selects odd parity.
- *     Reset value 0.
- * - [1] UART_PARITY_EN — Enable parity generation/checking. Reset value 0.
- * - [3:2] UART_BIT_NUM — Codes 0 through 3 select 5, 6, 7 or 8 data bits
- *     respectively. Reset value 3.
- * - [5:4] UART_STOP_BIT_NUM — Codes 1, 2 and 3 select 1, 1.5 and 2 stop bits.
- *     Zero is invalid. Reset value 1.
- * - [6] UART_TXD_BRK — Send NULL chars (break) after TX data completes. Reset
- *     value 0.
- * - [7] UART_IRDA_DPLX — Enable IrDA loopback mode. Reset value 0.
- * - [8] UART_IRDA_TX_EN — Enable the IrDA transmitter. Reset value 0.
- * - [9] UART_IRDA_WCTL — One copies bit 10 into bit 11 of the IrDA
- *     transmitter. Zero forces bit 11 low. Reset value 0.
- * - [10] UART_IRDA_TX_INV — Invert the IrDA transmitter level. Reset value 0.
- * - [11] UART_IRDA_RX_INV — Invert the IrDA receiver level. Reset value 0.
- * - [12] UART_LOOPBACK — Loop TXD, RTS and DTR back to RXD, CTS and DSR
- *     respectively. Reset value 0.
- * - [13] UART_TX_FLOW_EN — Enable transmitter flow control. Reset value 0.
- * - [14] UART_IRDA_EN — Enable the IrDA protocol. Reset value 0.
- * - [15] UART_RXD_INV — Invert the RxD signal level. Reset value 0.
- * - [16] UART_TXD_INV — Invert the TxD signal level. Reset value 0.
- * - [17] UART_DIS_RX_DAT_OVF — Set to disable receive overflow detection.
- *     Clear to detect overruns. Reset value 0.
- * - [18] UART_ERR_WR_MASK — Set to discard received data with errors. Clear to
- *     store it in the RX FIFO. Reset value 0.
- * - [19] UART_AUTOBAUD_EN — Enable baud rate detection. Reset value 0.
- * - [20] UART_MEM_CLK_EN — Enable clock gating for UART memory. Reset value 1.
- * - [21] UART_SW_RTS — Software RTS state. One permits transmission. Automatic
- *     receive flow control can override this output. Reset value 0.
- * - [22] UART_RXFIFO_RST — One resets the receive FIFO. Clear for normal
- *     reception. Reset value 0.
- * - [23] UART_TXFIFO_RST — One resets the transmit FIFO. Clear for normal
- *     transmission. Reset value 0.
- * - [31:24] Reserved.
- */
-#define UART_CONF0_SYNC_REG 0x20
-
-/**
- * @brief Offset 0x24. R/W. FIFO event thresholds in bytes, modem signal
- * polarity and register clock control.
- * - [7:0] UART_RXFIFO_FULL_THRHD — RX count above this number of bytes raises
- *     RXFIFO_FULL_INT. Reset value 0x60.
- * - [15:8] UART_TXFIFO_EMPTY_THRHD — TX count below this number of bytes
- *     raises TXFIFO_EMPTY_INT. Reset value 0x60.
- * - [16] UART_CTS_INV — Invert the CTS signal level. Reset value 0.
- * - [17] UART_DSR_INV — Invert the DSR signal level. Reset value 0.
- * - [18] UART_RTS_INV — Invert the RTS signal level. Reset value 0.
- * - [19] UART_DTR_INV — Invert the DTR signal level. Reset value 0.
- * - [20] UART_SW_DTR — Software DTR state. One indicates data ready for
- *     transmission. Reset value 0.
- * - [21] UART_CLK_EN — One forces the register clock on. Zero enables it only
- *     during register writes. Reset value 0.
- * - [31:22] Reserved.
- */
-#define UART_CONF1_REG 0x24
-
-/**
- * @brief Offset 0x2C. R/W, SYNC. Automatic RTS protects receive capacity.
- * Configure CTS transmit flow control separately in CONF0.
- * - [7:0] UART_RX_FLOW_THRHD — With automatic RTS enabled, raise the RTS
- *     output when RX occupancy exceeds this byte count. Reset value 0x0.
- * - [8] UART_RX_FLOW_EN — One selects automatic receive flow control. Zero
- *     selects the software RTS value. Reset value 0.
- * - [31:9] Reserved.
- */
-#define UART_HWFC_CONF_SYNC_REG 0x2C
-
-/**
- * @brief Offset 0x30. R/W. Wake pattern bytes 1 through 4. Byte 0 is in
- * UART_SLEEP_CONF1_REG.
- * - [7:0] UART_WK_CHAR1 — Wakeup character 1. Reset value 0x0.
- * - [15:8] UART_WK_CHAR2 — Wakeup character 2. Reset value 0x0.
- * - [23:16] UART_WK_CHAR3 — Wakeup character 3. Reset value 0x0.
- * - [31:24] UART_WK_CHAR4 — Wakeup character 4. Reset value 0x0.
- */
-#define UART_SLEEP_CONF0_REG 0x30
-
-/**
- * @brief Offset 0x34. R/W. First wake pattern byte. Configure the remaining
- * bytes in UART_SLEEP_CONF0_REG.
- * - [7:0] UART_WK_CHAR0 — Wakeup character 0. Reset value 0x0.
- * - [31:8] Reserved.
- */
-#define UART_SLEEP_CONF1_REG 0x34
-
-/**
- * @brief Offset 0x38. R/W. Select how receive activity wakes light sleep. Also
- * enable the corresponding UART wake source in the power manager. In mode 3,
- * for sequence lengths 1 through 5 use masks 0x0F, 0x07, 0x03, 0x01 and 0
- * respectively. Match the last N bytes in increasing index order, ending with
- * CHAR4.
- * - [9:0] UART_ACTIVE_THRESHOLD — Mode 0 wakes on at least this many rising
- *     edges plus three. The core clocks may be off. Reset value 0xf0.
- * - [17:10] UART_RX_WAKE_UP_THRHD — Mode 1 wakes when RX FIFO occupancy
- *     exceeds this byte count. The UART core must remain clocked. Reset value
- *     1.
- * - [20:18] UART_WK_CHAR_NUM — Number of characters in the mode 3 pattern,
- *     from 1 to 5. Reset value 0x5.
- * - [25:21] UART_WK_CHAR_MASK — A set bit skips the corresponding pattern
- *     byte. A cleared bit includes it. Reset value 0x0.
- * - [27:26] UART_WK_MODE_SEL — Zero counts rising edges, 1 monitors the
- *     receive count, 2 detects a start bit and 3 matches a character sequence.
- *     Reset value 0.
- * - [31:28] Reserved.
- */
-#define UART_SLEEP_CONF2_REG 0x38
-
-/**
- * @brief Offset 0x3C. R/W, SYNC. Software flow control and explicit XON or
- * XOFF transmission.
- * - [7:0] UART_XON_CHAR — XON flow-control char. Reset value 0x11.
- * - [15:8] UART_XOFF_CHAR — XOFF flow-control char. Reset value 0x13.
- * - [16] UART_XON_XOFF_STILL_SEND — Permit sending XON or XOFF even when
- *     transmission is disabled. Reset value 0.
- * - [17] UART_SW_FLOW_CON_EN — Enable software flow control. Reset value 0.
- * - [18] UART_XONOFF_DEL — Strip flow-control chars out of received data.
- *     Reset value 0.
- * - [19] UART_FORCE_XON — Let the transmitter continue. Reset value 0.
- * - [20] UART_FORCE_XOFF — Stop the transmitter. Reset value 0.
- * - [21] UART_SEND_XON — Send XON after the current byte. Hardware clears the
- *     request. Reset value 0.
- * - [22] UART_SEND_XOFF — Send XOFF after the current byte. Hardware clears
- *     the request. Reset value 0.
- * - [31:23] Reserved.
- */
-#define UART_SWFC_CONF0_SYNC_REG 0x3C
-
-/**
- * @brief Offset 0x40. R/W. Automatic flow control thresholds in received
- * bytes. Use a lower resume threshold than the stop threshold.
- * - [7:0] UART_XON_THRESHOLD — Send XON when the receive count falls below
- *     this value. Reset value 0x0.
- * - [15:8] UART_XOFF_THRESHOLD — Send XOFF when the receive count exceeds this
- *     value. Reset value 0xe0.
- * - [31:16] Reserved.
- */
-#define UART_SWFC_CONF1_REG 0x40
-
-/**
- * @brief Offset 0x44. R/W, SYNC. Configure the break after a transmission.
- * - [7:0] UART_TX_BRK_NUM — Number of NULL chars sent after TX data when
- *     TXD_BRK=1. Reset value 0xa.
- * - [31:8] Reserved.
- */
-#define UART_TXBRK_CONF_SYNC_REG 0x44
-
-/**
- * @brief Offset 0x48. R/W, SYNC. Frame boundaries and inter-transfer idle
- * periods in bit times.
- * - [9:0] UART_RX_IDLE_THRHD — Signal frame end when reception of a byte takes
- *     longer than this interval. Reset value 0x100.
- * - [19:10] UART_TX_IDLE_NUM — Minimum idle time between transfers. Reaching
- *     it after the last data bit raises TX_BRK_IDLE_DONE_INT. Reset value
- *     0x100.
- * - [31:20] Reserved.
- */
-#define UART_IDLE_CONF_SYNC_REG 0x48
-
-/**
- * @brief Offset 0x4C. R/W, SYNC. Configure the UART side of an external RS-485
- * transceiver.
- * - [0] UART_RS485_EN — Select RS-485 mode. Reset value 0.
- * - [1] UART_DL0_EN — Add a 1-bit turnaround delay before the start bit. Reset
- *     value 0.
- * - [2] UART_DL1_EN — Add a 1-bit turnaround delay after the stop bit. Reset
- *     value 0.
- * - [3] UART_RS485TX_RX_EN — Keep the receiver active during transmission for
- *     bus monitoring. Reset value 0.
- * - [4] UART_RS485RXBY_TX_EN — One allows transmission while the receiver is
- *     busy. Zero prevents it. Reset value 0.
- * - [5] UART_RS485_RX_DLY_NUM — Internal receive data delay in bit times.
- *     Reset value 0.
- * - [9:6] UART_RS485_TX_DLY_NUM — Internal transmit data delay in bit times.
- *     Reset value 0.
- * - [31:10] Reserved.
- */
-#define UART_RS485_CONF_SYNC_REG 0x4C
-
-/**
- * @brief Offset 0x50. R/W, SYNC. Qualify the beginning of an AT command
- * sequence.
- * - [15:0] UART_PRE_IDLE_NUM — Require at least this many idle bit times
- *     before the first command byte. Reset value 0x901.
- * - [31:16] Reserved.
- */
-#define UART_AT_CMD_PRECNT_SYNC_REG 0x50
-
-/**
- * @brief Offset 0x54. R/W, SYNC. Qualify the end of an AT command sequence.
- * - [15:0] UART_POST_IDLE_NUM — Require at least this many bit times between
- *     the last command byte and subsequent non-command data. Reset value
- *     0x901.
- * - [31:16] Reserved.
- */
-#define UART_AT_CMD_POSTCNT_SYNC_REG 0x54
-
-/**
- * @brief Offset 0x58. R/W, SYNC. Limit the interval between command
- * characters.
- * - [15:0] UART_RX_GAP_TOUT — Consecutive command bytes must be separated by
- *     less than this number of bit times. Reset value 11.
- * - [31:16] Reserved.
- */
-#define UART_AT_CMD_GAPTOUT_SYNC_REG 0x58
-
-/**
- * @brief Offset 0x5C. R/W, SYNC. Configure the repeated command character. The
- * default matches three plus signs when all idle and gap timing conditions
- * hold.
- * - [7:0] UART_AT_CMD_CHAR — Command byte to match. The default is the ASCII
- *     plus sign. Reset value 0x2b.
- * - [15:8] UART_CHAR_NUM — Minimum number of consecutive matches required for
- *     AT_CMD_CHAR_DET_INT. Reset value 0x3.
- * - [31:16] Reserved.
- */
-#define UART_AT_CMD_CHAR_SYNC_REG 0x5C
-
-/**
- * @brief Offset 0x64. R/W, SYNC. Idle timeout after reception of at least one
- * byte.
- * - [0] UART_RX_TOUT_EN — Enable the receive-timeout function. Reset value 0.
- * - [1] Reserved.
- * - [11:2] UART_RX_TOUT_THRHD — Number of idle bit times that cause a receive
- *     timeout. Reset value 0xa.
- * - [31:12] Reserved.
- */
-#define UART_TOUT_CONF_SYNC_REG 0x64
-
-/**
- * @brief Offset 0x68. RO. TX FIFO storage offsets. Read UART_STATUS_REG for
- * occupancy.
- * - [7:0] UART_TX_SRAM_WADDR — Offset address to write the TX FIFO. Reset
- *     value 0x0.
- * - [8] Reserved.
- * - [16:9] UART_TX_SRAM_RADDR — Offset address to read the TX FIFO. Reset
- *     value 0x0.
- * - [31:17] Reserved.
- */
-#define UART_MEM_TX_STATUS_REG 0x68
-
-/**
- * @brief Offset 0x6C. RO. RX FIFO storage offsets. Read UART_STATUS_REG for
- * occupancy.
- * - [7:0] UART_RX_SRAM_RADDR — Offset address to read the RX FIFO. Reset value
- *     0x80.
- * - [8] Reserved.
- * - [16:9] UART_RX_SRAM_WADDR — Offset address to write the RX FIFO. Reset
- *     value 0x80.
- * - [31:17] Reserved.
- */
-#define UART_MEM_RX_STATUS_REG 0x6C
-
-/**
- * @brief Offset 0x70. RO. Internal state machine codes. No complete numerical
- * state mapping is specified. Use TX_DONE for transmit completion.
- * - [3:0] UART_ST_URX_OUT — Receive state code. Reset value 0.
- * - [7:4] UART_ST_UTX_OUT — Transmit state code. Reset value 0.
- * - [31:8] Reserved.
- */
-#define UART_FSM_STATUS_REG 0x70
-
-/**
- * @brief Offset 0x74. RO. Baud detection from rising edges. For weak falling
- * edges estimate baud as twice the input clock frequency divided by
- * (POSEDGE_MIN_CNT + 1).
- * - [11:0] UART_POSEDGE_MIN_CNT — Minimum pulse width between two rising
- *     edges. Reset value 0xfff.
- * - [31:12] Reserved.
- */
-#define UART_POSPULSE_REG 0x74
-
-/**
- * @brief Offset 0x78. RO. Baud detection from falling edges. For weak rising
- * edges estimate baud as twice the input clock frequency divided by
- * (NEGEDGE_MIN_CNT + 1).
- * - [11:0] UART_NEGEDGE_MIN_CNT — Minimum pulse width between two falling
- *     edges. Reset value 0xfff.
- * - [31:12] Reserved.
- */
-#define UART_NEGPULSE_REG 0x78
-
-/**
- * @brief Offset 0x7C. RO. Low interval for estimating baud. Enable AUTOBAUD_EN
- * and collect transitions before sampling.
- * - [11:0] UART_LOWPULSE_MIN_CNT — Minimum low interval in APB clock cycles.
- *     Reset value 0xfff.
- * - [31:12] Reserved.
- */
-#define UART_LOWPULSE_REG 0x7C
-
-/**
- * @brief Offset 0x80. RO. For one-bit pulses estimate baud as twice the
- * measurement clock frequency divided by (LOWPULSE_MIN_CNT + HIGHPULSE_MIN_CNT
- * + 2).
- * - [11:0] UART_HIGHPULSE_MIN_CNT — High pulse measurement in APB clock cycles
- *     used with LOWPULSE_MIN_CNT for baud detection. Reset value 0xfff.
- * - [31:12] Reserved.
- */
-#define UART_HIGHPULSE_REG 0x80
-
-/**
- * @brief Offset 0x84. RO. Monitor the number of transitions captured during
- * baud detection.
- * - [9:0] UART_RXD_EDGE_CNT — Count of RxD edge changes. Reset value 0x0.
- * - [31:10] Reserved.
- */
-#define UART_RXD_CNT_REG 0x84
-
-/**
- * @brief Offset 0x88. R/W. Independent transmit and receive clock gates and
- * core reset controls.
- * - [23:0] Reserved.
- * - [24] UART_TX_SCLK_EN — Enable the UART TX core clock. Reset value 1.
- * - [25] UART_RX_SCLK_EN — Enable the UART RX core clock. Reset value 1.
- * - [26] UART_TX_RST_CORE — Write 1 then 0 to reset the UART TX core. Reset
- *     value 0.
- * - [27] UART_RX_RST_CORE — Write 1 then 0 to reset the UART RX core. Reset
- *     value 0.
- * - [31:28] Reserved.
- */
-#define UART_CLK_CONF_REG 0x88
-
-/**
- * @brief Offset 0x8C. R/W. Bits 31 through 0 contain the UART revision
- * identifier. Reset value 0x2201260.
- */
-#define UART_DATE_REG 0x8C
-
-/**
- * @brief Offset 0x90. RO. Full and empty indications at the APB asynchronous
- * FIFO boundary.
- * - [0] UART_TX_AFIFO_FULL — APB TX async FIFO full. Reset value 0.
- * - [1] UART_TX_AFIFO_EMPTY — APB TX async FIFO empty. Reset value 1.
- * - [2] UART_RX_AFIFO_FULL — APB RX async FIFO full. Reset value 0.
- * - [3] UART_RX_AFIFO_EMPTY — APB RX async FIFO empty. Reset value 1.
- * - [31:4] Reserved.
- */
-#define UART_AFIFO_STATUS_REG 0x90
-
-/**
- * @brief Offset 0x98. Synchronize all staged SYNC writes with the UART core
- * clock. Wait for completion before issuing another update.
- * - [0] UART_REG_UPDATE — Write 1 to apply pending values. Hardware clears
- *     this bit when synchronization finishes. Reset value 0.
- * - [31:1] Reserved.
- */
-#define UART_REG_UPDATE_REG 0x98
-
-/**
- * @brief Offset 0x9C. R/W. Bits 31 through 0 hold a configurable UART
- * identifier. Reset value 0x500. Select the hardware instance by base address.
- */
-#define UART_ID_REG 0x9C
+_Static_assert(offsetof(UartRegisters, status) == UART_STATUS_REG,
+               "UART status register offset");
+_Static_assert(offsetof(UartRegisters, reg_update) == UART_REG_UPDATE_REG,
+               "UART update register offset");
+_Static_assert(sizeof(UartRegisters) == 0xa0u, "UART register bank size");

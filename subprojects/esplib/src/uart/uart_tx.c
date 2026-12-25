@@ -1,31 +1,31 @@
 
 #include "uart.h"
+#include "uart/uart_hal.h"
 #include <stddef.h>
 
 #define UART_FIFO_MAX_TOLERANCE 126
 
 uint8_t uart_tx_fifo_count(uint32_t uart) {
-  volatile uint32_t *status = uart_reg(uart, UART_STATUS_REG);
-  return (uint8_t)(*status >> 16 & 0xFF);
+  return (uint8_t)uart_controller(uart)->status.bits.txfifo_cnt;
 }
 
 void uart_tx_byte(const uint8_t data, uint32_t uart) {
-  volatile uint32_t *reg = uart_reg(uart, UART_FIFO_REG);
+  volatile UartRegisters *registers = uart_controller(uart);
 
   while (uart_tx_fifo_count(uart) >= UART_FIFO_MAX_TOLERANCE) {
   }
 
-  *reg = data;
+  registers->fifo.val = data;
 }
 
 size_t uart_tx_byte_nb(const uint8_t data, uint32_t uart) {
-  volatile uint32_t *reg = uart_reg(uart, UART_FIFO_REG);
+  volatile UartRegisters *registers = uart_controller(uart);
 
   if (uart_tx_fifo_count(uart) >= UART_FIFO_MAX_TOLERANCE) {
     return 1;
   }
 
-  *reg = data;
+  registers->fifo.val = data;
   return 0;
 }
 size_t uart_tx(const void *data, size_t size, uint32_t uart) {

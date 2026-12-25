@@ -1,11 +1,15 @@
 #include "stdio.h"
-#include "uart.h"
-#include "uart/uart_hal.h"
+#include "usb_serial.h"
+#include "usb_serial_jtag/usb_serial_jtag_hal.h"
 #include <stdarg.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 #define SINK_BUF_LEN 32
+/* A disconnected host never consumes the IN FIFO. Bound retries so printf
+ * returns instead of spinning forever when no host drains the packet. */
+#define USB_CONSOLE_BUSY_SPIN_LIMIT 200000u
 
 typedef struct {
   size_t (*write_fn)(const char *data, size_t len);
@@ -260,14 +264,34 @@ size_t printfs(size_t (*write_fn)(const char *data, size_t len),
   return count;
 }
 
-static size_t uart0_write(const char *data, size_t len) {
-  return uart_tx(data, len, UART0_BASE);
+static bool usb_console_wait_for_fifo(void) {
+  for (uint32_t spins = 0; spins < USB_CONSOLE_BUSY_SPIN_LIMIT; ++spins) {
+    if (USB_SERIAL_JTAG->ep1_conf.bits.serial_in_ep_data_free) {
+      return true;
+    }
+  }
+  return false;
+}
+
+static size_t usb_serial_console_write(const char *data, size_t len) {
+  size_t written = 0;
+  while (written < len) {
+    size_t queued = usb_serial_write(data + written, len - written);
+    written += queued;
+    if (written == len) {
+      break;
+    }
+    if (!usb_console_wait_for_fifo()) {
+      break;
+    }
+  }
+  return written;
 }
 
 int printf(const char *fmt, ...) {
   va_list args;
   va_start(args, fmt);
-  size_t count = format_impl(uart0_write, fmt, args);
+  size_t count = format_impl(usb_serial_console_write, fmt, args);
   va_end(args);
   return (int)count;
 }

@@ -33,6 +33,13 @@ with open(flash_path, "wb") as f:
     f.write(image)
 PY
 
+# The firmware console uses USB Serial/JTAG, not UART0. Keep an explicit
+# --console argument override if the caller supplies one.
+case " $* " in
+  *" --console "*|*" --console="*) ;;
+  *) set -- --console usb-jtag "$@" ;;
+esac
+
 exec esp-emu \
   --chip esp32c6 \
   --firmware "$FLASH_FILE" \
