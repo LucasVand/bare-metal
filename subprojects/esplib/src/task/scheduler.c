@@ -9,12 +9,12 @@ _Static_assert(offsetof(Task, sp) == 12,
                "context.S requires Task.sp at offset 12");
 
 void scheduler_entry(void) {
+  task_timer_start();
   task_yield();
 }
 
 void scheduler_start(void) {
   scheduler_hal_init();
-  task_timer_start();
   task_idle_task_start();
 }
 

@@ -55,7 +55,7 @@ bool lp_core_sleep(void) {
   uint16_t sources = pmu_hal_lp_wakeup_sources();
   pmu_hal_lp_set_wakeup_sources(sources | PMU_LP_WAKE_HP);
   pmu_hal_lp_sleep_configure(true, false);
-  PMU_LP_INT_CLEAR = PMU_LP_IRQ_WAKEUP | PMU_LP_IRQ_HP_TRIGGER;
+  PMU->lp_int_clear.val = PMU_LP_IRQ_WAKEUP | PMU_LP_IRQ_HP_TRIGGER;
   asm volatile("fence iorw, iorw" ::: "memory");
   __lp_boot_status = LP_BOOT_SLEEPING;
   asm volatile("fence w, w" ::: "memory");
@@ -68,7 +68,7 @@ bool lp_core_sleep(void) {
   pmu_hal_lp_request_sleep();
   // The PMU can take several cycles to gate the CPU clock. Do not run
   // another task or publish READY until a wake event has actually arrived.
-  while (!(PMU_LP_INT_RAW & (PMU_LP_IRQ_WAKEUP | PMU_LP_IRQ_HP_TRIGGER))) {
+  while (!(PMU->lp_int_raw.val & (PMU_LP_IRQ_WAKEUP | PMU_LP_IRQ_HP_TRIGGER))) {
   }
   wakeup_capture_lp();
   pmu_hal_lp_ack_hp_trigger();

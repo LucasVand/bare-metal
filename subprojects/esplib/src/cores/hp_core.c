@@ -1,7 +1,8 @@
 #include "cores/hp_core.h"
+#include "cores/hp_hal.h"
 #include "pmu_hal.h"
-#include "wakeup_int.h"
 #include "scheduler_hal.h"
+#include "wakeup_int.h"
 #include <stdatomic.h>
 
 enum { HP_AWAKE, HP_LIGHT, HP_DEEP };
@@ -54,6 +55,8 @@ bool hp_core_start(void) {
 void hp_core_init(void) {
   atomic_store(&control.pending, 0);
   atomic_store(&control.sleeping, 0);
+
+  hp_hal_set_clock_source_bbpll();
 }
 
 bool hp_core_start(void) {
@@ -85,42 +88,44 @@ static bool sleep_hp(uint32_t mode, bool remote) {
     return false;
   }
   atomic_store(&control.pending, 0);
-  uint32_t sys = PMU_HP_SLEEP_SYS_CTRL;
-  uint32_t reject = PMU_HP_REJECT_CONFIG;
-  uint32_t power = PMU_HP_SLEEP_DIG_POWER;
+  uint32_t sys = PMU->hp_sleep_sys_ctrl.val;
+  uint32_t reject = PMU->hp_reject_config.val;
+  uint32_t power = PMU->hp_sleep_dig_power.val;
   // ROM uses STORE9 bit 0 to select the deep-sleep boot path.
   bool sleep_bit = wakeup_set_rom_sleep_mode(deep);
   if (deep) {
-    PMU_HP_SLEEP_DIG_POWER = power | PMU_HP_SLEEP_PD_MEMORY |
-        PMU_HP_SLEEP_PD_CPU | PMU_HP_SLEEP_PD_AON | PMU_HP_SLEEP_PD_TOP |
-        PMU_HP_SLEEP_PD_MODEM;
-    PMU_HP_SLEEP_SYS_CTRL = (sys & ~PMU_HP_SLEEP_CPU_STALL) |
-        PMU_HP_SLEEP_PAD_SELECT | PMU_HP_SLEEP_PAUSE_WDT;
+    PMU->hp_sleep_dig_power.val = power | PMU_HP_SLEEP_PD_MEMORY |
+                                  PMU_HP_SLEEP_PD_CPU | PMU_HP_SLEEP_PD_AON |
+                                  PMU_HP_SLEEP_PD_TOP | PMU_HP_SLEEP_PD_MODEM;
+    PMU->hp_sleep_sys_ctrl.val = (sys & ~PMU_HP_SLEEP_CPU_STALL) |
+                                 PMU_HP_SLEEP_PAD_SELECT |
+                                 PMU_HP_SLEEP_PAUSE_WDT;
   } else {
-    PMU_HP_SLEEP_SYS_CTRL = sys | PMU_HP_SLEEP_CPU_STALL | PMU_HP_SLEEP_PAUSE_WDT;
+    PMU->hp_sleep_sys_ctrl.val =
+        sys | PMU_HP_SLEEP_CPU_STALL | PMU_HP_SLEEP_PAUSE_WDT;
   }
   pmu_hal_hp_set_wakeup_sources(sources);
   uint32_t active_reject = (reject & (1u << 31)) ? reject : 0;
   pmu_hal_hp_set_reject_sources(sources | active_reject);
-  PMU_HP_INT_CLEAR = PMU_HP_IRQ_WAKEUP | PMU_HP_IRQ_REJECT;
+  PMU->hp_int_clear.val = PMU_HP_IRQ_WAKEUP | PMU_HP_IRQ_REJECT;
   pmu_hal_hp_clear_reject_cause();
   pmu_hal_hp_request_sleep();
 
   // The PMU stalls HP until wake. Only access the queues after completion.
   uint32_t result;
   do {
-    result = PMU_HP_INT_RAW;
+    result = PMU->hp_int_raw.val;
   } while (!(result & (PMU_HP_IRQ_WAKEUP | PMU_HP_IRQ_REJECT)));
-  PMU_HP_INT_CLEAR = PMU_HP_IRQ_WAKEUP | PMU_HP_IRQ_REJECT;
+  PMU->hp_int_clear.val = PMU_HP_IRQ_WAKEUP | PMU_HP_IRQ_REJECT;
   if (result & PMU_HP_IRQ_WAKEUP) {
     wakeup_capture_hp();
   }
   pmu_hal_hp_ack_lp_trigger();
   // Reached after a retained wake or rejection. Deep wake starts in ROM.
   wakeup_set_rom_sleep_mode(sleep_bit);
-  PMU_HP_SLEEP_DIG_POWER = power;
-  PMU_HP_SLEEP_SYS_CTRL = sys;
-  PMU_HP_REJECT_CONFIG = reject;
+  PMU->hp_sleep_dig_power.val = power;
+  PMU->hp_sleep_sys_ctrl.val = sys;
+  PMU->hp_reject_config.val = reject;
   pmu_hal_hp_set_wakeup_sources(wake);
   pmu_hal_hp_resume_queues();
   atomic_store(&control.sleeping, 0);

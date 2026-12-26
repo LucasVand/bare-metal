@@ -123,19 +123,19 @@
  * 4n plus its byte index. Bits 0, 1 and 2 grant read, write and execute. Bits
  * 4 through 3 select addressing mode. Bit 7 locks the entry.
  */
-#define HP_CSR_PMPCFG(n) (0x3a0 + (n))   // 0..3
+#define HP_CSR_PMPCFG(n) (0x3a0 + (n)) // 0..3
 /**
  * Protection address register for entry n from 0 through 15. Interpret the
  * address with the corresponding PMPCFG byte and its address matching mode.
  */
-#define HP_CSR_PMPADDR(n) (0x3b0 + (n))  // 0..15
+#define HP_CSR_PMPADDR(n) (0x3b0 + (n)) // 0..15
 /**
  * Attribute word n from 0 through 15. Bits 31 through 30 select address
  * matching, 29 locks the pair until core reset, 27 through 24 carry
  * attributes, 4 through 2 permit read, write and execute respectively, and 0
  * selects region type.
  */
-#define HP_CSR_PMA_CFG(n) (0xbc0 + (n))  // 0..15
+#define HP_CSR_PMA_CFG(n) (0xbc0 + (n)) // 0..15
 /**
  * Address of physical memory attribute region n from 0 through 15. Pair with
  * PMA_CFG at the same index. A locked pair rejects updates until core reset.
@@ -380,53 +380,53 @@ typedef struct {
    * MSPI encryption and decryption permissions for SPI boot and download boot.
    */
   HpSystemExternalDeviceEncryptDecryptControlReg
-      external_device_encrypt_decrypt_control;                 // 0x000
+      external_device_encrypt_decrypt_control; // 0x000
   /** Memory allocation fields. No supported allocation map is specified. */
-  HpSystemSramUsageConfReg sram_usage_conf;                    // 0x004
+  HpSystemSramUsageConfReg sram_usage_conf; // 0x004
   /**
    * Select the eFuse or software protection level against differential power
    * analysis.
    */
-  HpSystemSecDpaConfReg sec_dpa_conf;                          // 0x008
+  HpSystemSecDpaConfReg sec_dpa_conf; // 0x008
   /** CPU peripheral timeout cycle threshold, acknowledgement and enable. */
-  HpSystemCpuPeriTimeoutConfReg cpu_peri_timeout_conf;         // 0x00c WT
+  HpSystemCpuPeriTimeoutConfReg cpu_peri_timeout_conf; // 0x00c WT
   /** CPU peripheral timeout address of the timed-out access. */
-  const uint32_t cpu_peri_timeout_addr;                        // 0x010
+  const uint32_t cpu_peri_timeout_addr; // 0x010
   /** CPU peripheral timeout master ID and permission snapshot. */
-  const HpSystemCpuPeriTimeoutUidReg cpu_peri_timeout_uid;     // 0x014
+  const HpSystemCpuPeriTimeoutUidReg cpu_peri_timeout_uid; // 0x014
   /** HP peripheral timeout cycle threshold, acknowledgement and enable. */
-  HpSystemHpPeriTimeoutConfReg hp_peri_timeout_conf;           // 0x018 WT
+  HpSystemHpPeriTimeoutConfReg hp_peri_timeout_conf; // 0x018 WT
   /** HP peripheral timeout address of the timed-out access. */
-  const uint32_t hp_peri_timeout_addr;                         // 0x01c
+  const uint32_t hp_peri_timeout_addr; // 0x01c
   /** HP peripheral timeout master ID and permission snapshot. */
-  const HpSystemHpPeriTimeoutUidReg hp_peri_timeout_uid;       // 0x020
+  const HpSystemHpPeriTimeoutUidReg hp_peri_timeout_uid; // 0x020
   /** Modem timeout layout. The field encoding is unspecified. */
-  HpSystemModemPeriTimeoutConfReg modem_peri_timeout_conf;     // 0x024 WT
+  HpSystemModemPeriTimeoutConfReg modem_peri_timeout_conf; // 0x024 WT
   /** Modem timeout layout. The field encoding is unspecified. */
-  const uint32_t modem_peri_timeout_addr;                      // 0x028
+  const uint32_t modem_peri_timeout_addr; // 0x028
   /** Modem timeout layout. The field encoding is unspecified. */
   const HpSystemModemPeriTimeoutUidReg modem_peri_timeout_uid; // 0x02c
   /** SDIO control fields with unspecified programming behavior. */
-  HpSystemSdioCtrlReg sdio_ctrl;                               // 0x030
+  HpSystemSdioCtrlReg sdio_ctrl; // 0x030
   /** Retention override. The affected domains are unspecified. */
-  HpSystemRetentionConfReg retention_conf;                     // 0x034
+  HpSystemRetentionConfReg retention_conf; // 0x034
   /** ROM table protection. Lock behavior is unspecified. */
-  HpSystemRomTableLockReg rom_table_lock;                      // 0x038
+  HpSystemRomTableLockReg rom_table_lock; // 0x038
   /** ROM table word. No application encoding is specified. */
-  uint32_t rom_table;                                          // 0x03c
+  uint32_t rom_table; // 0x03c
   /** Coordinate debug run and stall behavior across HP and LP. */
-  HpSystemCoreDebugRunstallConfReg core_debug_runstall_conf;   // 0x040
+  HpSystemCoreDebugRunstallConfReg core_debug_runstall_conf; // 0x040
   /** Memory timing trims. Preserve the existing values. */
-  HpSystemMemTestConfReg mem_test_conf;                        // 0x044
+  HpSystemMemTestConfReg mem_test_conf; // 0x044
   /** Address gap. Leave untouched. */
   uint32_t reserved0[230];
   /**
    * Reserved implementation controls. No supported configuration sequence is
    * defined.
    */
-  HpRndEcoReg rnd_eco;   // 0x3e0
+  HpRndEcoReg rnd_eco; // 0x3e0
   /** Low implementation-specific word with no defined application use. */
-  uint32_t rnd_eco_low;  // 0x3e4
+  uint32_t rnd_eco_low; // 0x3e4
   /** High implementation-specific word with no defined application use. */
   uint32_t rnd_eco_high; // 0x3e8
   /** Address gap. Leave untouched. */
@@ -434,7 +434,7 @@ typedef struct {
   /** Register clock gate. Use the bit definitions for this bank. */
   HpClockGateReg clock_gate; // 0x3f8
   /** Register bank revision word. */
-  HpDateReg date;            // 0x3fc
+  HpDateReg date; // 0x3fc
 } HpSystem;
 
 /** HP system control bank base. */
@@ -449,171 +449,171 @@ typedef struct {
  */
 typedef struct {
   /** UART0 clock gate and reset. */
-  HpPcrUart0ConfReg uart0_conf;                               // 0x000
+  HpPcrUart0ConfReg uart0_conf; // 0x000
   /** UART0 function clock source, divider and gate. */
-  HpPcrUart0SclkConfReg uart0_sclk_conf;                      // 0x004
+  HpPcrUart0SclkConfReg uart0_sclk_conf; // 0x004
   /** UART0 internal memory power overrides. */
-  HpPcrUart0PdCtrlReg uart0_pd_ctrl;                          // 0x008
+  HpPcrUart0PdCtrlReg uart0_pd_ctrl; // 0x008
   /** UART1 clock gate and reset. */
-  HpPcrUart1ConfReg uart1_conf;                               // 0x00c
+  HpPcrUart1ConfReg uart1_conf; // 0x00c
   /** UART1 function clock source, divider and gate. */
-  HpPcrUart1SclkConfReg uart1_sclk_conf;                      // 0x010
+  HpPcrUart1SclkConfReg uart1_sclk_conf; // 0x010
   /** UART1 internal memory power overrides. */
-  HpPcrUart1PdCtrlReg uart1_pd_ctrl;                          // 0x014
+  HpPcrUart1PdCtrlReg uart1_pd_ctrl; // 0x014
   /** Memory SPI controls. The clock and reset encodings are unspecified. */
-  HpPcrMspiConfReg mspi_conf;                                 // 0x018
+  HpPcrMspiConfReg mspi_conf; // 0x018
   /** Memory SPI controls. The clock and reset encodings are unspecified. */
-  HpPcrMspiClkConfReg mspi_clk_conf;                          // 0x01c
+  HpPcrMspiClkConfReg mspi_clk_conf; // 0x01c
   /** I2C clock gate and reset. */
-  HpPcrI2cConfReg i2c_conf;                                   // 0x020
+  HpPcrI2cConfReg i2c_conf; // 0x020
   /** I2C function clock source, divider and gate. */
-  HpPcrI2cSclkConfReg i2c_sclk_conf;                          // 0x024
+  HpPcrI2cSclkConfReg i2c_sclk_conf; // 0x024
   /** UART host controller clock and reset. */
-  HpPcrUhciConfReg uhci_conf;                                 // 0x028
+  HpPcrUhciConfReg uhci_conf; // 0x028
   /** Remote control clock gate and reset. */
-  HpPcrRmtConfReg rmt_conf;                                   // 0x02c
+  HpPcrRmtConfReg rmt_conf; // 0x02c
   /** Remote control function clock source, divider and gate. */
-  HpPcrRmtSclkConfReg rmt_sclk_conf;                          // 0x030
+  HpPcrRmtSclkConfReg rmt_sclk_conf; // 0x030
   /** LED PWM clock gate and reset. */
-  HpPcrLedcConfReg ledc_conf;                                 // 0x034
+  HpPcrLedcConfReg ledc_conf; // 0x034
   /** LED PWM function clock source and gate. */
-  HpPcrLedcSclkConfReg ledc_sclk_conf;                        // 0x038
+  HpPcrLedcSclkConfReg ledc_sclk_conf; // 0x038
   /** Timer group 0 clock gate and reset. */
-  HpPcrTimergroup0ConfReg timergroup0_conf;                   // 0x03c
+  HpPcrTimergroup0ConfReg timergroup0_conf; // 0x03c
   /** Timer group 0 timer source and gate. */
   HpPcrTimergroup0TimerClkConfReg timergroup0_timer_clk_conf; // 0x040
   /** Timer group 0 watchdog source and gate. */
-  HpPcrTimergroup0WdtClkConfReg timergroup0_wdt_clk_conf;     // 0x044
+  HpPcrTimergroup0WdtClkConfReg timergroup0_wdt_clk_conf; // 0x044
   /** Timer group 1 clock gate and reset. */
-  HpPcrTimergroup1ConfReg timergroup1_conf;                   // 0x048
+  HpPcrTimergroup1ConfReg timergroup1_conf; // 0x048
   /** Timer group 1 timer source and gate. */
   HpPcrTimergroup1TimerClkConfReg timergroup1_timer_clk_conf; // 0x04c
   /** Timer group 1 watchdog source and gate. */
-  HpPcrTimergroup1WdtClkConfReg timergroup1_wdt_clk_conf;     // 0x050
+  HpPcrTimergroup1WdtClkConfReg timergroup1_wdt_clk_conf; // 0x050
   /** System timer clock gate and reset. */
-  HpPcrSystimerConfReg systimer_conf;                         // 0x054
+  HpPcrSystimerConfReg systimer_conf; // 0x054
   /** System timer function clock source and gate. */
-  HpPcrSystimerFuncClkConfReg systimer_func_clk_conf;         // 0x058
+  HpPcrSystimerFuncClkConfReg systimer_func_clk_conf; // 0x058
   /** TWAI0 clock gate and reset. */
-  HpPcrTwai0ConfReg twai0_conf;                               // 0x05c
+  HpPcrTwai0ConfReg twai0_conf; // 0x05c
   /** TWAI0 function clock source and gate. */
-  HpPcrTwai0FuncClkConfReg twai0_func_clk_conf;               // 0x060
+  HpPcrTwai0FuncClkConfReg twai0_func_clk_conf; // 0x060
   /** TWAI1 clock gate and reset. */
-  HpPcrTwai1ConfReg twai1_conf;                               // 0x064
+  HpPcrTwai1ConfReg twai1_conf; // 0x064
   /** TWAI1 function clock source and gate. */
-  HpPcrTwai1FuncClkConfReg twai1_func_clk_conf;               // 0x068
+  HpPcrTwai1FuncClkConfReg twai1_func_clk_conf; // 0x068
   /** I2S clock gate and reset. */
-  HpPcrI2sConfReg i2s_conf;                                   // 0x06c
+  HpPcrI2sConfReg i2s_conf; // 0x06c
   /** I2S transmit clock source, integer divider and enable. */
-  HpPcrI2sTxClkmConfReg i2s_tx_clkm_conf;                     // 0x070
+  HpPcrI2sTxClkmConfReg i2s_tx_clkm_conf; // 0x070
   /** I2S transmit fractional divider coefficients. */
-  HpPcrI2sTxClkmDivConfReg i2s_tx_clkm_div_conf;              // 0x074
+  HpPcrI2sTxClkmDivConfReg i2s_tx_clkm_div_conf; // 0x074
   /**
    * I2S receive clock source, integer divider, enable and master clock
    * selection.
    */
-  HpPcrI2sRxClkmConfReg i2s_rx_clkm_conf;                     // 0x078
+  HpPcrI2sRxClkmConfReg i2s_rx_clkm_conf; // 0x078
   /** I2S receive fractional divider coefficients. */
-  HpPcrI2sRxClkmDivConfReg i2s_rx_clkm_div_conf;              // 0x07c
+  HpPcrI2sRxClkmDivConfReg i2s_rx_clkm_div_conf; // 0x07c
   /** SAR ADC clock gate and reset. */
-  HpPcrSaradcConfReg saradc_conf;                             // 0x080
+  HpPcrSaradcConfReg saradc_conf; // 0x080
   /** SAR ADC function clock source, divider and gate. */
-  HpPcrSaradcClkmConfReg saradc_clkm_conf;                    // 0x084
+  HpPcrSaradcClkmConfReg saradc_clkm_conf; // 0x084
   /** Temperature sensor clock selection, enable and reset. */
-  HpPcrTsensClkConfReg tsens_clk_conf;                        // 0x088
+  HpPcrTsensClkConfReg tsens_clk_conf; // 0x088
   /** USB Serial/JTAG clock and reset. */
-  HpPcrUsbDeviceConfReg usb_device_conf;                      // 0x08c
+  HpPcrUsbDeviceConfReg usb_device_conf; // 0x08c
   /** Interrupt matrix clock and reset. */
-  HpPcrIntmtxConfReg intmtx_conf;                             // 0x090
+  HpPcrIntmtxConfReg intmtx_conf; // 0x090
   /** Pulse counter clock and reset. */
-  HpPcrPcntConfReg pcnt_conf;                                 // 0x094
+  HpPcrPcntConfReg pcnt_conf; // 0x094
   /** Event task matrix clock and reset. */
-  HpPcrEtmConfReg etm_conf;                                   // 0x098
+  HpPcrEtmConfReg etm_conf; // 0x098
   /** Motor control PWM clock gate and reset. */
-  HpPcrPwmConfReg pwm_conf;                                   // 0x09c
+  HpPcrPwmConfReg pwm_conf; // 0x09c
   /** Motor control PWM function clock source and gate. */
-  HpPcrPwmClkConfReg pwm_clk_conf;                            // 0x0a0
+  HpPcrPwmClkConfReg pwm_clk_conf; // 0x0a0
   /** Parallel IO bus clock and register reset. */
-  HpPcrParlIoConfReg parl_io_conf;                            // 0x0a4
+  HpPcrParlIoConfReg parl_io_conf; // 0x0a4
   /** Parallel IO receive clock, divider and receiver reset. */
-  HpPcrParlClkRxConfReg parl_clk_rx_conf;                     // 0x0a8
+  HpPcrParlClkRxConfReg parl_clk_rx_conf; // 0x0a8
   /** Parallel IO transmit clock, divider and transmitter reset. */
-  HpPcrParlClkTxConfReg parl_clk_tx_conf;                     // 0x0ac
+  HpPcrParlClkTxConfReg parl_clk_tx_conf; // 0x0ac
   /** SDIO slave clock and reset. */
-  HpPcrSdioSlaveConfReg sdio_slave_conf;                      // 0x0b0
+  HpPcrSdioSlaveConfReg sdio_slave_conf; // 0x0b0
   /** PVT monitor controls. The clock and reset encodings are unspecified. */
-  HpPcrPvtMonitorConfReg pvt_monitor_conf;                    // 0x0b4
+  HpPcrPvtMonitorConfReg pvt_monitor_conf; // 0x0b4
   /** PVT monitor controls. The clock and reset encodings are unspecified. */
-  HpPcrPvtMonitorFuncClkConfReg pvt_monitor_func_clk_conf;    // 0x0b8
+  HpPcrPvtMonitorFuncClkConfReg pvt_monitor_func_clk_conf; // 0x0b8
   /** General DMA controller clock and reset. */
-  HpPcrGdmaConfReg gdma_conf;                                 // 0x0bc
+  HpPcrGdmaConfReg gdma_conf; // 0x0bc
   /** SPI2 clock gate and reset. */
-  HpPcrSpi2ConfReg spi2_conf;                                 // 0x0c0
+  HpPcrSpi2ConfReg spi2_conf; // 0x0c0
   /** SPI2 function clock selection and gate. */
-  HpPcrSpi2ClkmConfReg spi2_clkm_conf;                        // 0x0c4
+  HpPcrSpi2ClkmConfReg spi2_clkm_conf; // 0x0c4
   /** AES accelerator clock and reset. */
-  HpPcrAesConfReg aes_conf;                                   // 0x0c8
+  HpPcrAesConfReg aes_conf; // 0x0c8
   /** SHA accelerator clock and reset. */
-  HpPcrShaConfReg sha_conf;                                   // 0x0cc
+  HpPcrShaConfReg sha_conf; // 0x0cc
   /** RSA clock gate and reset. */
-  HpPcrRsaConfReg rsa_conf;                                   // 0x0d0
+  HpPcrRsaConfReg rsa_conf; // 0x0d0
   /** RSA internal memory power overrides. */
-  HpPcrRsaPdCtrlReg rsa_pd_ctrl;                              // 0x0d4
+  HpPcrRsaPdCtrlReg rsa_pd_ctrl; // 0x0d4
   /** ECC clock gate and reset. */
-  HpPcrEccConfReg ecc_conf;                                   // 0x0d8
+  HpPcrEccConfReg ecc_conf; // 0x0d8
   /** ECC internal memory power overrides. */
-  HpPcrEccPdCtrlReg ecc_pd_ctrl;                              // 0x0dc
+  HpPcrEccPdCtrlReg ecc_pd_ctrl; // 0x0dc
   /** RSA digital signature peripheral clock and reset. */
-  HpPcrDsConfReg ds_conf;                                     // 0x0e0
+  HpPcrDsConfReg ds_conf; // 0x0e0
   /** HMAC accelerator clock and reset. */
-  HpPcrHmacConfReg hmac_conf;                                 // 0x0e4
+  HpPcrHmacConfReg hmac_conf; // 0x0e4
   /** IO MUX clock gate and reset. */
-  HpPcrIomuxConfReg iomux_conf;                               // 0x0e8
+  HpPcrIomuxConfReg iomux_conf; // 0x0e8
   /** IO MUX function clock source and gate. */
-  HpPcrIomuxClkConfReg iomux_clk_conf;                        // 0x0ec
+  HpPcrIomuxClkConfReg iomux_clk_conf; // 0x0ec
   /** Memory monitor clock and reset. */
-  HpPcrMemMonitorConfReg mem_monitor_conf;                    // 0x0f0
+  HpPcrMemMonitorConfReg mem_monitor_conf; // 0x0f0
   /** Register DMA controls. No clock or reset sequence is specified. */
-  HpPcrRegdmaConfReg regdma_conf;                             // 0x0f4
+  HpPcrRegdmaConfReg regdma_conf; // 0x0f4
   /** Retention override. The affected domains are unspecified. */
-  HpPcrRetentionConfReg retention_conf;                       // 0x0f8
+  HpPcrRetentionConfReg retention_conf; // 0x0f8
   /** Trace module clock and reset. */
-  HpPcrTraceConfReg trace_conf;                               // 0x0fc
+  HpPcrTraceConfReg trace_conf; // 0x0fc
   /** Debug assistant clock and reset. */
-  HpPcrAssistConfReg assist_conf;                             // 0x100
+  HpPcrAssistConfReg assist_conf; // 0x100
   /** Cache clock and reset. */
-  HpPcrCacheConfReg cache_conf;                               // 0x104
+  HpPcrCacheConfReg cache_conf; // 0x104
   /** Modem APB clock gate and modem subsystem reset. */
-  HpPcrModemApbConfReg modem_apb_conf;                        // 0x108
+  HpPcrModemApbConfReg modem_apb_conf; // 0x108
   /** Reset controls for CPU and HP bus timeout monitors. */
-  HpPcrTimeoutConfReg timeout_conf;                           // 0x10c
+  HpPcrTimeoutConfReg timeout_conf; // 0x10c
   /** Root clock selection, fixed source dividers and crystal frequency. */
-  HpPcrSysclkConfReg sysclk_conf;                             // 0x110
+  HpPcrSysclkConfReg sysclk_conf; // 0x110
   /** Wait-mode clock override and entry delay. */
-  HpPcrCpuWaitiConfReg cpu_waiti_conf;                        // 0x114
+  HpPcrCpuWaitiConfReg cpu_waiti_conf; // 0x114
   /** CPU high-speed and low-speed divisors and 120 MHz override. */
-  HpPcrCpuFreqConfReg cpu_freq_conf;                          // 0x118
+  HpPcrCpuFreqConfReg cpu_freq_conf; // 0x118
   /**
    * AHB dividers. Keep AHB at or below 40 MHz and CPU at an integer multiple
    * of AHB.
    */
-  HpPcrAhbFreqConfReg ahb_freq_conf;                          // 0x11c
+  HpPcrAhbFreqConfReg ahb_freq_conf; // 0x11c
   /**
    * APB divisor and optional frequency reduction between peripheral accesses.
    */
-  HpPcrApbFreqConfReg apb_freq_conf;                          // 0x120
+  HpPcrApbFreqConfReg apb_freq_conf; // 0x120
   /** Fast RC and system PLL source frequencies in MHz. */
-  const HpPcrSysclkFreqQuery0Reg sysclk_freq_query_0;         // 0x124
+  const HpPcrSysclkFreqQuery0Reg sysclk_freq_query_0; // 0x124
   /** Individual gates for the divided PLL branches. */
-  HpPcrPllDivClkEnReg pll_div_clk_en;                         // 0x128
+  HpPcrPllDivClkEnReg pll_div_clk_en; // 0x128
   /** Clock output selection layout. No output routing codes are specified. */
-  HpPcrCtrlClkOutEnReg ctrl_clk_out_en;                       // 0x12c
+  HpPcrCtrlClkOutEnReg ctrl_clk_out_en; // 0x12c
   /** Fast RC clock divider for calibration. */
-  HpPcrCtrlTickConfReg ctrl_tick_conf;                        // 0x130
+  HpPcrCtrlTickConfReg ctrl_tick_conf; // 0x130
   /** Shared 32 kHz source for modem and timer groups. */
-  HpPcrCtrl32kConfReg ctrl_32k_conf;                          // 0x134
+  HpPcrCtrl32kConfReg ctrl_32k_conf; // 0x134
   /** SRAM and ROM power overrides and forced clocks. */
-  HpPcrSramPowerConfReg sram_power_conf;                      // 0x138
+  HpPcrSramPowerConfReg sram_power_conf; // 0x138
   /** Address gap. Leave untouched. */
   uint32_t reserved0[941];
   /**
@@ -623,11 +623,11 @@ typedef struct {
   /**
    * Implementation-specific debug word. No device configuration is specified.
    */
-  uint32_t fpga_debug;                         // 0xff4
+  uint32_t fpga_debug; // 0xff4
   /** Register clock gate. Use the bit definitions for this bank. */
-  HpClockGateReg clock_gate;                   // 0xff8
+  HpClockGateReg clock_gate; // 0xff8
   /** Register bank revision word. */
-  HpDateReg date;                              // 0xffc
+  HpDateReg date; // 0xffc
 } HpPcr;
 
 /** HP peripheral clock and reset register base. */
@@ -642,45 +642,45 @@ typedef struct {
  */
 typedef struct {
   /** Enable detection for selected regions, access types and stack bounds. */
-  HpAssistDebugIntrEnaReg intr_ena;       // 0x000
+  HpAssistDebugIntrEnaReg intr_ena; // 0x000
   /** Events captured before applying the interrupt delivery mask. */
   const HpAssistDebugIntrRawReg intr_raw; // 0x004
   /** Enable interrupt delivery independently of event detection. */
-  HpAssistDebugIntrRlsReg intr_rls;       // 0x008
+  HpAssistDebugIntrRlsReg intr_rls; // 0x008
   /** Write one per event to acknowledge it. Leave unrelated bits zero. */
-  HpAssistDebugIntrClrReg intr_clr;       // 0x00c WT
+  HpAssistDebugIntrClrReg intr_clr; // 0x00c WT
   /** Lower address bound for data bus region 0. */
-  uint32_t area_dram0_0_min;              // 0x010
+  uint32_t area_dram0_0_min; // 0x010
   /** Upper address bound for data bus region 0. */
-  uint32_t area_dram0_0_max;              // 0x014
+  uint32_t area_dram0_0_max; // 0x014
   /** Lower address bound for data bus region 1. */
-  uint32_t area_dram0_1_min;              // 0x018
+  uint32_t area_dram0_1_min; // 0x018
   /** Upper address bound for data bus region 1. */
-  uint32_t area_dram0_1_max;              // 0x01c
+  uint32_t area_dram0_1_max; // 0x01c
   /** Lower address bound for peripheral bus region 0. */
-  uint32_t area_pif_0_min;                // 0x020
+  uint32_t area_pif_0_min; // 0x020
   /** Upper address bound for peripheral bus region 0. */
-  uint32_t area_pif_0_max;                // 0x024
+  uint32_t area_pif_0_max; // 0x024
   /** Lower address bound for peripheral bus region 1. */
-  uint32_t area_pif_1_min;                // 0x028
+  uint32_t area_pif_1_min; // 0x028
   /** Upper address bound for peripheral bus region 1. */
-  uint32_t area_pif_1_max;                // 0x02c
+  uint32_t area_pif_1_max; // 0x02c
   /** Program counter captured on a monitored bus access. */
-  const uint32_t area_pc;                 // 0x030
+  const uint32_t area_pc; // 0x030
   /** Stack pointer captured on a monitored bus access. */
-  const uint32_t area_sp;                 // 0x034
+  const uint32_t area_sp; // 0x034
   /** Lower monitored stack pointer bound. */
-  uint32_t sp_min;                        // 0x038
+  uint32_t sp_min; // 0x038
   /** Upper monitored stack pointer bound. */
-  uint32_t sp_max;                        // 0x03c
+  uint32_t sp_max; // 0x03c
   /** Program counter at the stack pointer violation. */
-  const uint32_t sp_pc;                   // 0x040
+  const uint32_t sp_pc; // 0x040
   /** Enable CPU program counter output and continuous recording. */
-  HpAssistDebugRcdEnReg rcd_en;           // 0x044
+  HpAssistDebugRcdEnReg rcd_en; // 0x044
   /** Saved HP program counter at reset when recording was enabled. */
-  const uint32_t rcd_pdebugpc;            // 0x048
+  const uint32_t rcd_pdebugpc; // 0x048
   /** Captured HP stack pointer. */
-  const uint32_t rcd_pdebugsp;            // 0x04c
+  const uint32_t rcd_pdebugsp; // 0x04c
   /**
    * Exception monitoring layout. No capture format is specified for this word.
    */
@@ -695,7 +695,7 @@ typedef struct {
    * Exception monitoring layout. No capture format is specified for this word.
    */
   const HpAssistDebugDram0ExceptionMonitor0Reg
-      dram0_exception_monitor_0;            // 0x058
+      dram0_exception_monitor_0; // 0x058
   /**
    * Exception monitoring layout. No capture format is specified for this word.
    */
@@ -704,7 +704,7 @@ typedef struct {
    * Exception monitoring layout. No capture format is specified for this word.
    */
   const HpAssistDebugDram0ExceptionMonitor2Reg
-      dram0_exception_monitor_2;            // 0x060
+      dram0_exception_monitor_2; // 0x060
   /**
    * Exception monitoring layout. No capture format is specified for this word.
    */
@@ -718,13 +718,13 @@ typedef struct {
    * Exception monitoring layout. No capture format is specified for this word.
    */
   HpAssistDebugIram0Dram0ExceptionMonitor1Reg
-      iram0_dram0_exception_monitor_1;        // 0x06c
+      iram0_dram0_exception_monitor_1; // 0x06c
   /** Program counter of the last instruction before the exception. */
-  const uint32_t lastpc_before_exception;     // 0x070
+  const uint32_t lastpc_before_exception; // 0x070
   /** Independent CPU debug mode and debug module activity flags. */
   const HpAssistDebugDebugModeReg debug_mode; // 0x074
   /** Register clock gate. Use the bit definitions for this bank. */
-  HpClockGateReg clock_gate;                  // 0x078
+  HpClockGateReg clock_gate; // 0x078
   /** Address gap. Leave untouched. */
   uint32_t reserved0[224];
   /** Register bank revision word. */
@@ -886,3 +886,15 @@ static inline uintptr_t hp_hal_set_vector_table(uintptr_t address) {
                : "memory");
   return previous & mask;
 }
+/**
+ * @brief Power on, stabilize, and select the HP system PLL (BBPLL) as clock
+ * source.
+ *
+ * Enables the active-state BBPLL, programs its stabilization delay, and waits
+ * for that delay to elapse. This prepares the PLL for use as HP_ROOT_CLK and
+ * enables it
+ *
+ * @note Requires SYSTIMER to be configured and enabled before calling, because
+ *       this function waits using systimer_now() and systimer_us_to_ticks().
+ */
+void hp_hal_set_clock_source_bbpll(void);

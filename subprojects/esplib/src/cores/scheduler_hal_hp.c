@@ -1,10 +1,12 @@
 #include "interrupt.h"
+#include "interrupt/interrupt_hal.h"
 #include "scheduler_hal.h"
 #include "systimer.h"
 
 enum { TASK_WAKEUP_INTERRUPT_LINE = 1 };
 
 void scheduler_hal_init(void) {
+  interrupt_line_ack_edge(1);
   systimer_target_select_unit(0, 0);
   systimer_target_disable(0);
 

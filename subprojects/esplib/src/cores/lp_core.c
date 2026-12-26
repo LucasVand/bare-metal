@@ -11,7 +11,7 @@
 extern const uint8_t __lp_image_start[], __lp_image_end[];
 
 LpCoreStatus lp_core_get_status(void) {
-  uint32_t power = PMU_LP_CPU_PWR0;
+  uint32_t power = PMU->lp_cpu_pwr0.val;
   return (LpCoreStatus){
       .sleep_pending = __lp_sleep_request == 1 || __lp_stop_request == 1,
       .sleeping = __lp_boot_status == LP_BOOT_SLEEPING,

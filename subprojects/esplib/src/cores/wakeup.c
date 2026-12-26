@@ -89,7 +89,7 @@ void wakeup_hp_boot(void) {
 void wakeup_capture_lp(void) {
   uint32_t enabled = pmu_hal_lp_wakeup_sources();
   uint32_t cause = 0;
-  if ((enabled & PMU_LP_WAKE_HP) && (PMU_LP_INT_RAW & PMU_LP_IRQ_HP_TRIGGER))
+  if ((enabled & PMU_LP_WAKE_HP) && (PMU->lp_int_raw.val & PMU_LP_IRQ_HP_TRIGGER))
     cause |= PMU_LP_WAKE_HP;
   if ((enabled & PMU_LP_WAKE_GPIO) && (GPIO_MMIO(LP_IO_STATUS) & GPIO_HAL_LP_PIN_MASK))
     cause |= PMU_LP_WAKE_GPIO;
