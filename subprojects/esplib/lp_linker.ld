@@ -58,7 +58,7 @@ SECTIONS {
     . += 4;
     __lp_stop_request = .;
     . += 4;
-    __lp_boot_status = .;
+    __lp_boot_ack = .;
     . += 4;
   } > lp_ram
 
@@ -87,6 +87,15 @@ SECTIONS {
     KEEP(*(.hp_commands))
   } > commands
   __lp_commands_size = SIZEOF(.hp_commands);
+
+  .hp_shared (NOLOAD) : {
+    . = ALIGN(4);
+    __lp_hp_shared_start = .;
+    KEEP(*(.hp_shared .hp_shared.*))
+    . = ALIGN(4);
+    __lp_hp_shared_end = .;
+  } > commands
+  __lp_hp_shared_size = SIZEOF(.hp_shared);
 
   /DISCARD/ : { *(.eh_frame .eh_frame.* .comment) }
 }

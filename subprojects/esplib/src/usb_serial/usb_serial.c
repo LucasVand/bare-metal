@@ -1,8 +1,12 @@
 #include "usb_serial.h"
+#include "simulator.h"
 #include "usb_serial_jtag/usb_serial_jtag_hal.h"
 #include <stdbool.h>
 
-static bool usb_serial_host_connected(void) {
+bool usb_serial_host_connected(void) {
+  if (is_simulator()) {
+    return true;
+  }
   return USB_SERIAL_JTAG->chip_rst.bits.dtr != 0;
 }
 

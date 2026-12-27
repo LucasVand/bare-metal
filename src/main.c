@@ -1,52 +1,48 @@
-#include "interrupt/interrupt_hal.h"
+#include "cores.h"
+#include "cores/hp_core.h"
+#include "cores/lp_core.h"
+#include "gpio/gpio_config.h"
+#include "gpio/gpio_pin_mask.h"
+#include "gpio_lp.h"
 #include "stdio.h"
-#include "systimer.h"
 #include "task.h"
 #include <stdint.h>
 
-static volatile unsigned timer_runs;
-
-static void timer_ack(void *arg) {
-  (void)arg;
-  systimer_int_clear(SYSTIMER_INT_TARGET1);
-}
-
-static void timer_handler(void *arg) {
-  (void)arg;
-  ++timer_runs;
-  PRINTLN("timer worker run %u", timer_runs);
-}
+LPSHARED _Atomic int counter;
 
 void main(void) {
-  uint64_t unit_val = systimer_unit_read(0);
-  uint64_t cmp_val = systimer_target_real(0);
-  PRINTLN("Main start");
-  PRINTLN("unit %llums, target %llums", systimer_ticks_to_ms(unit_val),
-          systimer_ticks_to_ms(cmp_val));
+  PRINTLN("hp core start counter: %d", lp_core_is_running());
 
-  IRQConfig config = {
-      .source = INTERRUPT_SOURCE_SYSTIMER_TARGET1,
-      .line = 2,
-      .priority = 2,
-      .irq_priority = 5,
-      .trigger = INTERRUPT_LEVEL,
-      .handler = timer_handler,
-      .ack = timer_ack,
-      .arg = NULL,
-  };
-
-  if (!irq_register(&config)) {
-    PRINTLN("irq_register failed");
+  if (!lp_core_init()) {
+    PRINTLN("Failed to init lp core");
     return;
   }
+  if (hp_core_get_wakeup_cause() == HP_WAKE_NONE) {
+    counter = 0;
+  }
 
-  systimer_int_clear(SYSTIMER_INT_TARGET1);
-  systimer_int_enable(SYSTIMER_INT_TARGET1);
-  systimer_target_periodic(1, 0, systimer_ms_to_ticks(400));
+  if (!lp_core_start()) {
+    PRINTLN("failed to start lp core");
+    return;
+  }
+  if (hp_core_get_wakeup_cause() == HP_WAKE_NONE) {
+    hp_core_stop();
+  }
 
-  for (;;) {
-    PRINTLN("main loop, timer_runs=%u", timer_runs);
-    usb_serial_console_flush();
+  while (1) {
+    PRINTLN("hp core loop counter: %d, running: %d", counter,
+            lp_core_is_running());
+
     task_delay_ms(1000);
+  }
+}
+
+LPRAM void lp_main() {
+  gpio_lp_pin_mode(GPIO_MASK_1, GPIO_MODE_OUTPUT);
+  while (true) {
+    counter += 1;
+    gpio_lp_toggle_level(GPIO_MASK_1);
+    task_delay_ms(500);
+    hp_core_start();
   }
 }

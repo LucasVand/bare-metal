@@ -4,19 +4,20 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// Retained LP SRAM. A remote request must never overwrite a concurrent
-// acknowledgement, shutdown or boot failure from LP.
+// Retained LP SRAM. Use only aligned loads/stores and fences, never AMOs.
 extern volatile uint32_t __lp_sleep_request;
 extern volatile uint32_t __lp_stop_request;
-extern volatile uint32_t __lp_boot_status;
-// Tagged values distinguish the handshake from uninitialized retained memory.
+
+// Explicit one-way acknowledgement from LP to HP. HP clears this before each
+// boot/wake request and only trusts it while its own controller state expects
+// that acknowledgement, so stale retained contents are ignored across resets.
+extern volatile uint32_t __lp_boot_ack;
 enum {
-  LP_BOOT_LOADED = 0x4c500001,
-  LP_BOOT_PENDING,
-  LP_BOOT_READY,
-  LP_BOOT_FAILED,
-  LP_BOOT_STOPPED,
-  LP_BOOT_SLEEPING,
+  LP_ACK_NONE = 0,
+  LP_ACK_READY,
+  LP_ACK_FAILED,
+  LP_ACK_SLEEPING,
+  LP_ACK_STOPPED,
 };
 
 // Copy a flat binary linked with lp_linker.ld into LP SRAM while stopped.

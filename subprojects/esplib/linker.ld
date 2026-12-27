@@ -15,6 +15,14 @@ SECTIONS {
   } > hp_ram
   ASSERT(SIZEOF(.hp_commands) == __lp_commands_size, "HP and LP inbox sizes differ")
 
+  .hp_shared __lp_hp_shared_start (NOLOAD) : {
+    . = ALIGN(4);
+    KEEP(*(.hp_shared .hp_shared.*))
+    . = ALIGN(4);
+  } > hp_ram
+  ASSERT(SIZEOF(.hp_shared) == __lp_hp_shared_size,
+         "HP and LP shared HP RAM sizes differ")
+
   .text : {
     *(.literal .text .literal.* .text.*)
     . = ALIGN(4);
@@ -50,7 +58,7 @@ SECTIONS {
   __bss_size = __vbss_end - __vbss_start;
 
   /* The embedded LP object supplies the addresses from the final LP link. */
-  .queue_state (__lp_boot_status + 4) (NOLOAD) : {
+  .queue_state (__lp_boot_ack + 4) (NOLOAD) : {
     KEEP(*(.queue_state))
     KEEP(*(.hp_control))
     KEEP(*(.wake_lock))

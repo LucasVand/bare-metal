@@ -1,16 +1,15 @@
 
-#include "heap_int.h"
 #include "alloc.h"
+#include "heap_int.h"
 #include "hp_core_int.h"
-#include "wakeup_int.h"
-#include "interrupt.h"
 #include "interrupt_int.h"
 #include "stdio.h"
 #include "sys_start.h"
 #include "systimer.h"
-#include "task_int.h"
 #include "task_cross_core.h"
+#include "task_int.h"
 #include "timg.h"
+#include "wakeup_int.h"
 #include <stddef.h>
 
 extern void main(void *);
@@ -26,10 +25,12 @@ __attribute__((naked, noreturn)) void call_start_cpu0(void) {
 }
 
 __attribute__((used, noreturn)) static void hp_start_c(void) {
-  wakeup_hp_boot();
-  printf("Starting system...\n\r");
-
+  // has to be the start because other systems use static data
   start_bss();
+
+  wakeup_hp_boot();
+  PRINTLN("Starting system...");
+
   systimer_init();
   interrupt_start();
   heap_start();
@@ -58,13 +59,13 @@ __attribute__((used, noreturn)) static void hp_start_c(void) {
 
   interrupt_global_enable();
   if (handle == TASK_HANDLE_INVALID) {
-    printf("(FATAL) Unable to create main task\r\n");
+    PRINTLN("(FATAL) Unable to create main task");
   } else {
-    printf("Starting scheduler \r\n");
+    PRINTLN("Starting scheduler");
     scheduler_entry();
   }
 
-  printf("All tasks completed\r\n");
+  PRINTLN("All tasks completed");
   while (1) {
     asm volatile("nop");
   }

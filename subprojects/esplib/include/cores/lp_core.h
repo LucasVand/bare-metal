@@ -45,38 +45,17 @@ typedef enum {
 } LpWakeCause;
 
 /**
- * @brief Mark a non-static function definition for LP execution.
- *
- * Use the same definition in both builds. From HP, pass the function to
- * task_create_lp(). Calling the LP function directly from HP is unsafe.
- */
-#ifdef ESPLIB_LP_CORE
-#define LPRAM __attribute__((section(".lp_exports"), used, noinline))
-#else
-#define LPRAM __attribute__((section(".lp_discard"), weak, noinline))
-#endif
-
-/**
- * @brief Place a shared object in LP RAM with at least four-byte alignment.
- *
- * Keep declarations and layout identical in both firmware builds. The owner
- * must initialize the object explicitly and synchronize concurrent access.
- * The object survives an LP stop and restart from HP.
- */
-#define LPSHARED __attribute__((section(".lp_shared"), used, aligned(4)))
-
-/**
  * @brief Snapshot of LP power state. Fields can change during a transition.
  * Enabled sources describe what can wake LP. The cause describes the
  * last recorded wake event.
  */
 typedef struct {
-  bool sleep_pending; /**< Sleep or stop requested. */
-  bool sleeping; /**< Suspended with tasks retained. */
-  bool stalled; /**< Hardware reports a stalled LP core. */
+  bool sleep_pending;         /**< Sleep or stop requested. */
+  bool sleeping;              /**< Suspended with tasks retained. */
+  bool stalled;               /**< Hardware reports a stalled LP core. */
   bool waiting_for_interrupt; /**< Waiting for an interrupt, possibly idle. */
-  uint16_t wakeup_sources; /**< Enabled LP_WAKE_* flags. */
-  LpWakeCause wakeup_cause; /**< Last recorded wake flags. */
+  uint16_t wakeup_sources;    /**< Enabled LP_WAKE_* flags. */
+  LpWakeCause wakeup_cause;   /**< Last recorded wake flags. */
 } LpCoreStatus;
 
 /**

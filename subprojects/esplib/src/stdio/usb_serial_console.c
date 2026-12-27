@@ -41,15 +41,32 @@ size_t usb_serial_console_write(const char *data, size_t len) {
   }
 
   /* Retain the newest bytes when the host is not ready. Older queued bytes are
-     overwritten rather than stalling the caller. */
-  size_t queued =
-      ring_buffer_byte_overwrite(&usb_serial_console_ring, data, len);
-
-  usb_serial_console_flush();
-  return queued;
+     overwritten rather than stalling the caller. Bytes stay queued until
+     usb_serial_console_flush() submits them. */
+  return ring_buffer_byte_overwrite(&usb_serial_console_ring, data, len);
 }
 
 size_t usb_serial_console_read(void *data, size_t len) {
   return usb_serial_read(data, len);
+}
+
+size_t usb_serial_console_size(void) {
+  return ring_buffer_size(&usb_serial_console_ring);
+}
+
+size_t usb_serial_console_capacity(void) {
+  return ring_buffer_capacity(&usb_serial_console_ring);
+}
+
+bool usb_serial_console_empty(void) {
+  return ring_buffer_empty(&usb_serial_console_ring);
+}
+
+bool usb_serial_console_full(void) {
+  return ring_buffer_full(&usb_serial_console_ring);
+}
+
+void usb_serial_console_clear(void) {
+  ring_buffer_clear(&usb_serial_console_ring);
 }
 

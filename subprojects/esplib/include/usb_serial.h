@@ -22,8 +22,20 @@
  */
 #pragma once
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+
+/**
+ * @brief Check whether a USB host has opened the CDC-ACM port.
+ *
+ * Reports the host CDC-ACM DTR line state from `chip_rst.bits.dtr`. Reads
+ * and writes return zero without touching their FIFOs while this returns
+ * false.
+ *
+ * @return true when the host has asserted DTR, otherwise false.
+ */
+bool usb_serial_host_connected(void);
 
 /**
  * @brief Write arbitrary-sized data to the CDC-ACM serial port.

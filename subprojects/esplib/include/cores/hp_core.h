@@ -43,12 +43,12 @@ typedef enum {
  * last recorded wake event.
  */
 typedef struct {
-  uint32_t wakeup_sources; /**< Enabled HP_WAKE_* flags. */
+  uint32_t wakeup_sources;  /**< Enabled HP_WAKE_* flags. */
   HpWakeCause wakeup_cause; /**< Last recorded wake flags. */
-  uint32_t reject_cause; /**< Raw power management sleep rejection flags. */
-  bool sleep_pending; /**< Sleep requested but not yet entered. */
-  bool sleeping; /**< Unavailable during sleep or transition. */
-  bool deep_sleep; /**< HP is entering or in deep sleep. */
+  uint32_t reject_cause;    /**< Raw power management sleep rejection flags. */
+  bool sleep_pending;       /**< Sleep requested but not yet entered. */
+  bool sleeping;            /**< Unavailable during sleep or transition. */
+  bool deep_sleep;          /**< HP is entering or in deep sleep. */
 } HpCoreStatus;
 
 /**

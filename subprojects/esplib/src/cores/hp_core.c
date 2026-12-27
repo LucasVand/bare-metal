@@ -1,3 +1,4 @@
+#include "apm_hal.h"
 #include "cores/hp_core.h"
 #include "cores/hp_hal.h"
 #include "pmu_hal.h"
@@ -56,6 +57,9 @@ void hp_core_init(void) {
   atomic_store(&control.pending, 0);
   atomic_store(&control.sleeping, 0);
 
+  // LP boots in REE2 mode. Disable reset-enabled APM filters so LP can fetch
+  // from LP SRAM and reach its peripherals.
+  apm_hal_disable_filters();
   hp_hal_set_clock_source_bbpll();
 }
 
