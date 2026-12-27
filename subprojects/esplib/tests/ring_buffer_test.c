@@ -120,7 +120,7 @@ void test_ring_buffer_bytes(void) {
   TEST_ASSERT_EQUAL(0, ring_buffer_byte_write(&rb, &(uint8_t){9}, 1));
 
   const uint8_t more[] = {9, 10, 11, 12};
-  TEST_ASSERT_EQUAL(4, ring_buffer_byte_write_overwrite(&rb, more, sizeof(more)));
+  TEST_ASSERT_EQUAL(4, ring_buffer_byte_overwrite(&rb, more, sizeof(more)));
   TEST_ASSERT_EQUAL(8, ring_buffer_size(&rb));
 
   uint8_t out[8];

@@ -20,9 +20,6 @@ static void timer_handler(void *arg) {
 void main(void) {
   uint64_t unit_val = systimer_unit_read(0);
   uint64_t cmp_val = systimer_target_real(0);
-  int i = 0;
-  /* while (++i < (1 << 24)) { */
-  /* } */
   PRINTLN("Main start");
   PRINTLN("unit %llums, target %llums", systimer_ticks_to_ms(unit_val),
           systimer_ticks_to_ms(cmp_val));
@@ -49,6 +46,7 @@ void main(void) {
 
   for (;;) {
     PRINTLN("main loop, timer_runs=%u", timer_runs);
+    usb_serial_console_flush();
     task_delay_ms(1000);
   }
 }

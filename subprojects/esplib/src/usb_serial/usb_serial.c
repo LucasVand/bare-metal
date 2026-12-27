@@ -2,6 +2,10 @@
 #include "usb_serial_jtag/usb_serial_jtag_hal.h"
 #include <stdbool.h>
 
+static bool usb_serial_host_connected(void) {
+  return USB_SERIAL_JTAG->chip_rst.bits.dtr != 0;
+}
+
 static bool usb_serial_tx_fifo_free(void) {
   if (USB_SERIAL_JTAG->ep1_conf.bits.serial_in_ep_data_free) {
     return true;
@@ -20,7 +24,7 @@ static bool usb_serial_tx_fifo_free(void) {
 }
 
 size_t usb_serial_write(const void *data, size_t size) {
-  if (!data || size == 0) {
+  if (!data || size == 0 || !usb_serial_host_connected()) {
     return 0;
   }
 
@@ -56,7 +60,7 @@ size_t usb_serial_write_cstr(const char *str) {
 }
 
 size_t usb_serial_read(void *data, size_t size) {
-  if (!data || size == 0) {
+  if (!data || size == 0 || !usb_serial_host_connected()) {
     return 0;
   }
 
@@ -70,7 +74,7 @@ size_t usb_serial_read(void *data, size_t size) {
 }
 
 size_t usb_serial_read_until(void *data, size_t size, uint8_t separator) {
-  if (!data || size == 0) {
+  if (!data || size == 0 || !usb_serial_host_connected()) {
     return 0;
   }
 

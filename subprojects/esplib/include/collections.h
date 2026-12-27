@@ -419,8 +419,7 @@ size_t ring_buffer_byte_write(RingBuffer *rb, const void *data, size_t len);
  * @return len on success, or zero for invalid arguments or a non-byte element
  *         size. All requested bytes are retained in the final buffer contents.
  */
-size_t ring_buffer_byte_write_overwrite(RingBuffer *rb, const void *data,
-                                       size_t len);
+size_t ring_buffer_byte_overwrite(RingBuffer *rb, const void *data, size_t len);
 
 /**
  * @brief Remove and copy bytes from a byte-sized ring buffer.
@@ -430,6 +429,17 @@ size_t ring_buffer_byte_write_overwrite(RingBuffer *rb, const void *data,
  * @return Number of bytes actually removed.
  */
 size_t ring_buffer_byte_read(RingBuffer *rb, void *data, size_t len);
+
+/**
+ * @brief Copy bytes from the oldest position without removing them.
+ * @param rb Initialized ring buffer.
+ * @param data Destination bytes. May be NULL when len is zero.
+ * @param len Number of bytes to peek; must be a multiple of element_size.
+ * @return Number of bytes copied, which may be less than len when the buffer
+ *         is partially full. Returns zero for invalid arguments or an empty
+ *         buffer.
+ */
+size_t ring_buffer_byte_peek(const RingBuffer *rb, void *data, size_t len);
 
 /**
  * @brief Ordered sequence with zero-based indexing and contiguous storage.
@@ -860,4 +870,3 @@ bool dll_is_empty(const DoubleLinkedListNode *head);
     DoubleLinkedListNode *node = dll_##Operation(head);                        \
     return node ? DOUBLE_LINKED_LIST_TO_CONTAINER(node, Type, Member) : NULL;  \
   }
-

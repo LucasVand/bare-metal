@@ -13,6 +13,10 @@
  * FIFO is busy, including when the host disconnects or stops reading. Reads
  * consume only bytes already in the OUT FIFO and never wait for a new packet.
  *
+ * Transfers are gated on the host CDC-ACM DTR line (`chip_rst.bits.dtr`).
+ * While DTR is clear, indicating no open host port, writes and reads return
+ * zero without touching either FIFO so queued console bytes stay available.
+ *
  * CDC line coding is control-line metadata and does not set a UART baud rate.
  * Host RTS/DTR sequences may reset the chip or select download-mode boot.
  */
@@ -29,7 +33,8 @@
  * written; a partial packet is submitted with the WR_DONE strobe. The function
  * stops before a packet that cannot be accepted and returns the number of bytes
  * already queued. It does not wait for the host to consume a pending packet, so
- * a disconnected or stalled host cannot block the call.
+ * a disconnected or stalled host cannot block the call. If the host DTR line is
+ * clear, the call returns zero without writing to the FIFO.
  *
  * @param data Source bytes. May be null only when size is zero.
  * @param size Number of bytes to write.
@@ -58,7 +63,8 @@ size_t usb_serial_write_cstr(const char *str);
  * @brief Read currently available CDC-ACM bytes up to a size limit.
  *
  * Copies bytes from the OUT FIFO until size bytes have been copied or no more
- * bytes are currently available. It does not wait for another USB packet.
+ * bytes are currently available. It does not wait for another USB packet. If
+ * the host DTR line is clear, the call returns zero without reading the FIFO.
  *
  * @param data Destination buffer. May be null only when size is zero.
  * @param size Maximum number of bytes to copy.
@@ -73,7 +79,8 @@ size_t usb_serial_read(void *data, size_t size);
  * Copies bytes from the OUT FIFO until the separator byte is copied, size bytes
  * have been copied, or no more bytes are currently available. When encountered,
  * the separator is stored in data and included in the returned count. It does
- * not wait for another USB packet.
+ * not wait for another USB packet. If the host DTR line is clear, the call
+ * returns zero without reading the FIFO.
  *
  * Pass '\0' as separator to receive a NUL-terminated C string. The copied NUL
  * terminator is part of the destination buffer and counts toward the returned
