@@ -234,7 +234,8 @@ bool queue_new_dynamic_allocator(Queue *queue, size_t element_size,
 /**
  * @brief Request capacity without changing the size or FIFO order.
  *
- * Takes O(1) without growth and O(N) with growth. Failure preserves all entries.
+ * Takes O(1) without growth and O(N) with growth. Failure preserves all
+ * entries.
  *
  * @param queue Initialized queue.
  * @param capacity Desired total number of elements.
@@ -266,7 +267,8 @@ size_t queue_capacity(Queue *queue);
 /**
  * @brief Append a copy of one value to the queue.
  * @param queue Initialized queue.
- * @param element Pointer to the value to copy. The caller may reuse it afterward.
+ * @param element Pointer to the value to copy. The caller may reuse it
+ * afterward.
  * @return true on success, or false for null arguments or a full queue that
  *         cannot grow. Existing entries are preserved.
  */
@@ -280,6 +282,154 @@ bool queue_push(Queue *queue, void *element);
  *         without writing to out.
  */
 bool queue_pop(Queue *queue, void *out);
+
+/**
+ * @brief Fixed-capacity ring buffer with FIFO ordering.
+ *
+ * A ring buffer borrows its backing storage and never grows. Push appends at
+ * the head and pop removes from the tail. When the buffer is full, push fails
+ * unless overwrite is requested, in which case the oldest value is replaced.
+ *
+ * Use a ring buffer when a fixed amount of storage must absorb bursts without
+ * allocation. Sizes and capacities count elements.
+ *
+ * @code{.c}
+ * #include "collections.h"
+ *
+ * bool ring_buffer_example(void) {
+ *   RingBuffer buffer;
+ *   int storage[4], value = 10, received;
+ *   if (!ring_buffer_new(&buffer, storage, sizeof storage, sizeof(int))) {
+ *     return false;
+ *   }
+ *   return ring_buffer_push(&buffer, &value)
+ *       && ring_buffer_pop(&buffer, &received) && received == value;
+ * }
+ * @endcode
+ */
+typedef struct {
+  void *backing;
+  size_t backing_size;
+
+  size_t element_size;
+  size_t size;
+  size_t head;
+  size_t tail;
+} RingBuffer;
+
+/**
+ * @brief Initialize a fixed ring buffer with one slot per complete element.
+ *
+ * The buffer is borrowed and is not owned by this collection thus it must live
+ * at least at long as the ring buffer. Invalid arguments leave the destination
+ * unchanged.
+ *
+ * @param rb Destination for the empty ring buffer.
+ * @param backing Caller-owned writable buffer.
+ * @param backing_size Buffer length in bytes, at least element_size.
+ * @param element_size Nonzero number of bytes per element.
+ * @return true on success, or false for null pointers, zero element size or
+ *         insufficient space.
+ */
+bool ring_buffer_new(RingBuffer *rb, void *backing, size_t backing_size,
+                     size_t element_size);
+
+/**
+ * @brief Discard all values in O(1) time.
+ * @param rb Initialized ring buffer, or NULL.
+ */
+void ring_buffer_clear(RingBuffer *rb);
+
+/**
+ * @brief Count stored elements in O(1) time.
+ * @param rb Initialized ring buffer.
+ * @return Current element count, or zero for NULL.
+ */
+size_t ring_buffer_size(const RingBuffer *rb);
+
+/**
+ * @brief Get the ring buffer capacity in O(1) time.
+ * @param rb Initialized ring buffer.
+ * @return Number of elements that fit, or zero for NULL.
+ */
+size_t ring_buffer_capacity(const RingBuffer *rb);
+
+/**
+ * @brief Check whether the ring buffer is empty in O(1) time.
+ * @param rb Initialized ring buffer.
+ * @return true when there are no elements.
+ */
+bool ring_buffer_empty(const RingBuffer *rb);
+
+/**
+ * @brief Check whether the next append requires overwriting in O(1) time.
+ * @param rb Initialized ring buffer.
+ * @return true when size equals capacity.
+ */
+bool ring_buffer_full(const RingBuffer *rb);
+
+/**
+ * @brief Append a copy when space is available.
+ * @param rb Initialized ring buffer.
+ * @param element Pointer to one value. The caller may reuse it afterward.
+ * @return true on success, or false for null arguments, an invalid buffer or a
+ *         full ring buffer. Existing values are preserved.
+ */
+bool ring_buffer_push(RingBuffer *rb, const void *element);
+
+/**
+ * @brief Append a copy, replacing the oldest value if necessary.
+ * @param rb Initialized ring buffer.
+ * @param element Pointer to one value. The caller may reuse it afterward.
+ * @return true on success, or false for null arguments or an invalid buffer.
+ */
+bool ring_buffer_overwrite(RingBuffer *rb, const void *element);
+
+/**
+ * @brief Remove and copy the oldest value in O(1) time.
+ * @param rb Initialized ring buffer.
+ * @param out Destination for one element.
+ * @return true on success, or false for null arguments or an empty buffer.
+ */
+bool ring_buffer_pop(RingBuffer *rb, void *out);
+
+/**
+ * @brief Copy the oldest value without removing it in O(1) time.
+ * @param rb Initialized ring buffer.
+ * @param out Destination for one element.
+ * @return true on success, or false for null arguments or an empty buffer.
+ */
+bool ring_buffer_peek(const RingBuffer *rb, void *out);
+
+/**
+ * @brief Copy bytes into a byte-sized ring buffer without overwriting.
+ * @param rb Initialized ring buffer with element_size 1.
+ * @param data Source bytes. May be NULL when len is zero.
+ * @param len Number of bytes to copy.
+ * @return Number of bytes actually stored. Returns zero for invalid arguments,
+ *         a non-byte element size, or a full buffer.
+ */
+size_t ring_buffer_byte_write(RingBuffer *rb, const void *data, size_t len);
+
+/**
+ * @brief Copy bytes into a byte-sized ring buffer, overwriting oldest bytes.
+ * @param rb Initialized ring buffer with element_size 1.
+ * @param data Source bytes. May be NULL when len is zero.
+ * @param len Number of bytes to copy.
+ * @return len on success, or zero for invalid arguments or a non-byte element
+ *         size. All requested bytes are retained in the final buffer contents.
+ */
+size_t ring_buffer_byte_write_overwrite(RingBuffer *rb, const void *data,
+                                       size_t len);
+
+/**
+ * @brief Remove and copy bytes from a byte-sized ring buffer.
+ * @param rb Initialized ring buffer with element_size 1.
+ * @param data Destination bytes. May be NULL when len is zero.
+ * @param len Maximum number of bytes to remove.
+ * @return Number of bytes actually removed.
+ */
+size_t ring_buffer_byte_read(RingBuffer *rb, void *data, size_t len);
 
 /**
  * @brief Ordered sequence with zero-based indexing and contiguous storage.
@@ -373,10 +523,11 @@ bool vector_pop(Vector *v, void *out);
  * Takes O(1 + N - idx) without growth and O(N) with growth.
  *
  * @param v Initialized vector.
- * @param idx Position from zero through vector_size(v) inclusive. The end appends.
+ * @param idx Position from zero through vector_size(v) inclusive. The end
+ * appends.
  * @param e Pointer to one value, which may be an existing vector element.
- * @return false for null arguments, an invalid position or insufficient capacity.
- *         Otherwise returns true.
+ * @return false for null arguments, an invalid position or insufficient
+ * capacity. Otherwise returns true.
  */
 bool vector_insert(Vector *v, size_t idx, const void *e);
 
@@ -500,7 +651,8 @@ typedef struct LinkedListNode_s {
  * @param ptr Non-null pointer to the specified member of a live object.
  * @param type Type of the enclosing object.
  * @param member Name of the embedded node field.
- * @return Pointer to the enclosing object. Check an empty peek or pop before use.
+ * @return Pointer to the enclosing object. Check an empty peek or pop before
+ * use.
  */
 #define LINKED_LIST_LINK_TO_CONTAINER(ptr, type, member)                       \
   ((type *)((char *)(ptr) - offsetof(type, member)))
@@ -510,7 +662,8 @@ typedef struct LinkedListNode_s {
  *
  * Null arguments or a node already in this list are ignored.
  *
- * @param head Address of the list head pointer. An empty list has *head == NULL.
+ * @param head Address of the list head pointer. An empty list has *head ==
+ * NULL.
  * @param new_node Detached node to append.
  */
 void ll_push(LinkedListNode **head, LinkedListNode *new_node);
@@ -521,7 +674,8 @@ void ll_push(LinkedListNode **head, LinkedListNode *new_node);
  * The list must already be sorted with this comparator. Null arguments
  * are ignored. Reinserting a linked node can corrupt the list.
  *
- * @param head Address of the list head pointer. An empty list has *head == NULL.
+ * @param head Address of the list head pointer. An empty list has *head ==
+ * NULL.
  * @param new_node Detached node to insert.
  * @param cmp Comparator used to order the existing list.
  */
@@ -533,35 +687,41 @@ void ll_push_sorted(LinkedListNode **head, LinkedListNode *new_node,
  *
  * Null arguments and absent nodes leave the list unchanged.
  *
- * @param head Address of the list head pointer. An empty list has *head == NULL.
+ * @param head Address of the list head pointer. An empty list has *head ==
+ * NULL.
  * @param to_remove Node to detach. Its next pointer becomes NULL on success.
  */
 void ll_remove(LinkedListNode **head, LinkedListNode *to_remove);
 
 /**
  * @brief Borrow the first node without removing it in O(1) time.
- * @param head Address of the list head pointer. An empty list has *head == NULL.
+ * @param head Address of the list head pointer. An empty list has *head ==
+ * NULL.
  * @return First node, or NULL for an empty list or null head.
  */
 LinkedListNode *ll_peek(LinkedListNode **head);
 
 /**
  * @brief Detach the first node in O(1) time.
- * @param head Address of the list head pointer. An empty list has *head == NULL.
- * @return Detached node ready for reuse, or NULL for an empty list or null head.
+ * @param head Address of the list head pointer. An empty list has *head ==
+ * NULL.
+ * @return Detached node ready for reuse, or NULL for an empty list or null
+ * head.
  */
 LinkedListNode *ll_pop(LinkedListNode **head);
 
 /**
  * @brief Count all members in O(N) time.
- * @param head Address of the list head pointer. An empty list has *head == NULL.
+ * @param head Address of the list head pointer. An empty list has *head ==
+ * NULL.
  * @return Number of members, or zero for a null head.
  */
 size_t ll_size(LinkedListNode **head);
 
 /**
  * @brief Check for an empty list in O(1) time.
- * @param head Address of the list head pointer. An empty list has *head == NULL.
+ * @param head Address of the list head pointer. An empty list has *head ==
+ * NULL.
  * @return true for an empty list or null head.
  */
 bool ll_is_empty(LinkedListNode **head);
@@ -664,7 +824,8 @@ DoubleLinkedListNode *dll_peek(const DoubleLinkedListNode *head);
 /**
  * @brief Detach the first node in O(1) time.
  * @param head Dedicated head initialized by dll_new().
- * @return Detached node ready for reuse, or NULL for an empty list or null head.
+ * @return Detached node ready for reuse, or NULL for an empty list or null
+ * head.
  */
 DoubleLinkedListNode *dll_pop(DoubleLinkedListNode *head);
 
@@ -699,3 +860,4 @@ bool dll_is_empty(const DoubleLinkedListNode *head);
     DoubleLinkedListNode *node = dll_##Operation(head);                        \
     return node ? DOUBLE_LINKED_LIST_TO_CONTAINER(node, Type, Member) : NULL;  \
   }
+

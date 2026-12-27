@@ -21,8 +21,8 @@ void main(void) {
   uint64_t unit_val = systimer_unit_read(0);
   uint64_t cmp_val = systimer_target_real(0);
   int i = 0;
-  while (++i < (1 << 24)) {
-  }
+  /* while (++i < (1 << 24)) { */
+  /* } */
   PRINTLN("Main start");
   PRINTLN("unit %llums, target %llums", systimer_ticks_to_ms(unit_val),
           systimer_ticks_to_ms(cmp_val));
@@ -38,14 +38,14 @@ void main(void) {
       .arg = NULL,
   };
 
-  /* if (!irq_register(&config)) { */
-  /*   PRINTLN("irq_register failed"); */
-  /*   return; */
-  /* } */
+  if (!irq_register(&config)) {
+    PRINTLN("irq_register failed");
+    return;
+  }
 
   systimer_int_clear(SYSTIMER_INT_TARGET1);
   systimer_int_enable(SYSTIMER_INT_TARGET1);
-  systimer_target_periodic(1, 0, systimer_ms_to_ticks(100));
+  systimer_target_periodic(1, 0, systimer_ms_to_ticks(400));
 
   for (;;) {
     PRINTLN("main loop, timer_runs=%u", timer_runs);

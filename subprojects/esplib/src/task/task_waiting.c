@@ -37,7 +37,8 @@ Task *task_int_waiting_queue_next() {
 
 static void schedule_next_alarm(void) {
   if (scheduler_hal_now() >= task_next_time_slice_end) {
-    task_next_time_slice_end +=
+    task_next_time_slice_end =
+        scheduler_hal_now() +
         scheduler_hal_ms_to_ticks(TASK_PREEMPTIVE_TIME_SLICE_DURATION_MS);
   }
   Task *next = dll_peek_Task_link(&task_waiting_queue_head);
