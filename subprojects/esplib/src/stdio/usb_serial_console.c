@@ -1,4 +1,5 @@
 #include "collections.h"
+#include "simulator.h"
 #include "stdio.h"
 #include "usb_serial.h"
 #include "usb_serial_jtag/usb_serial_jtag_hal.h"
@@ -14,6 +15,33 @@ static RingBuffer usb_serial_console_ring = {
     .backing_size = sizeof(usb_serial_console_ring_storage),
     .element_size = 1,
 };
+static bool host_handshake_done;
+
+bool usb_serial_console_host_ready(void) {
+  return host_handshake_done || is_simulator();
+}
+
+// Read any available host input looking for the handshake newline without
+// waiting. Returns true when the host is ready for output.
+static bool poll_host_handshake(void) {
+  if (usb_serial_console_host_ready()) {
+    return true;
+  }
+
+  uint8_t byte;
+  while (usb_serial_console_read(&byte, 1) == 1) {
+    if (byte == '\n') {
+      host_handshake_done = true;
+      return true;
+    }
+  }
+  return false;
+}
+
+void usb_serial_console_wait_host(void) {
+  while (!poll_host_handshake()) {
+  }
+}
 
 // Keep every CDC-ACM packet below the 64-byte endpoint maximum. A full
 // 64-byte packet leaves the USB transfer open until another packet or a
@@ -21,6 +49,10 @@ static RingBuffer usb_serial_console_ring = {
 #define USB_CONSOLE_PACKET_SIZE (USB_SERIAL_JTAG_PACKET_SIZE - 1u)
 
 void usb_serial_console_flush(void) {
+  if (!poll_host_handshake()) {
+    return;
+  }
+
   uint8_t buffer[USB_CONSOLE_PACKET_SIZE];
 
   for (;;) {
@@ -41,6 +73,7 @@ void usb_serial_console_flush(void) {
 }
 
 void usb_serial_console_flush_blocking(void) {
+  usb_serial_console_wait_host();
   while (!usb_serial_console_empty()) {
     usb_serial_console_flush();
   }

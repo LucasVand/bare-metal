@@ -20,30 +20,27 @@ void main(void) {
   if (hp_core_get_wakeup_cause() == HP_WAKE_NONE) {
     counter = 0;
   }
-  for (int i = 0; i < 10; i++) {
-    PRINTLN("Ghis is a long sentence to show that it prints when it gerts alot "
-            "of outout");
-  }
+
   usb_serial_console_flush_blocking();
 
-  /* if (!lp_core_start()) { */
-  /*   PRINTLN("failed to start lp core"); */
-  /*   return; */
-  /* } */
+  if (!lp_core_start()) {
+    PRINTLN("failed to start lp core");
+    return;
+  }
 
-  /* if (hp_core_get_wakeup_cause() == HP_WAKE_NONE) { */
-  /*   PRINTLN("hp stopping"); */
-  /*   if (!hp_core_stop()) { */
-  /*     PRINTLN("hp stopping failed"); */
-  /*   } */
-  /* } */
+  if (hp_core_get_wakeup_cause() == HP_WAKE_NONE) {
+    PRINTLN("hp stopping");
+    if (!hp_core_stop()) {
+      PRINTLN("hp stopping failed");
+    }
+  }
 
-  /* while (1) { */
-  /*   PRINTLN("hp core loop counter: %d, running: %d", counter, */
-  /*           lp_core_is_running()); */
-  /**/
-  /*   task_delay_ms(1000); */
-  /* } */
+  while (1) {
+    PRINTLN("hp core loop counter: %d, running: %d", counter,
+            lp_core_is_running());
+
+    task_delay_ms(1000);
+  }
 }
 
 void hp_wake_task(void *arg) {

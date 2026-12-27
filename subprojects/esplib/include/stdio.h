@@ -2,25 +2,21 @@
  * @file stdio.h
  * @brief Formatted output and the USB Serial/JTAG console API.
  *
- * printf() formats into the USB Serial/JTAG console transmit ring and submits
- * queued bytes once after formatting. Console writes never wait for the USB
- * host: unsent bytes remain in a fixed 4 KiB ring, and new bytes overwrite the
- * oldest queued bytes when the ring is full. Bytes move to the USB controller
- * only while the host asserts CDC-ACM DTR and the IN FIFO can accept a packet,
- * so a host that is disconnected or not consuming packets can cause output to
- * be overwritten before it is sent.
+ * Output is queued for the USB Serial/JTAG console. Printing never waits for
+ * the USB host; if the host is disconnected or not reading, queued output can
+ * eventually be overwritten by newer output. Output submission is disabled
+ * until the host completes a newline handshake. The simulator treats the host
+ * as always ready.
  *
- * printfs() formats into a caller-supplied callback instead. It formats
- * without dynamic allocation and may invoke the callback several times for
- * one call, with chunks of up to 32 bytes. The callback's return value is
- * ignored.
+ * printf() formats one complete message, queues it, and attempts one output
+ * submission. printfs() formats through a caller-supplied callback instead.
+ * The supported format directives are %c, %s, %d, %i, %u, %x, %X, %p and %%.
+ * The '-', '0', '+', ' ' and '#' flags are accepted; only '-' and '0' affect
+ * output. Field width, precision, and h, hh, l, ll and z length modifiers are
+ * accepted. Unsupported conversion characters produce no output.
  *
- * Supported format directives are %c, %s, %d, %i, %u, %x, %X, %p and %%.
- * The '-', '0', '+', ' ' and '#' flags are parsed; only '-' and '0' change
- * the output. Field width, precision, and h, hh, l, ll and z length modifiers
- * are accepted. Unsupported conversion characters produce no output. The
- * console functions are not thread-safe or interrupt-safe; serialize access
- * across execution contexts.
+ * The console functions are not thread-safe or interrupt-safe; serialize
+ * access across execution contexts.
  */
 #pragma once
 
@@ -28,31 +24,27 @@
 #include <stddef.h>
 
 /**
- * @brief Format text to the USB Serial/JTAG console and flush it once.
+ * @brief Format text to the USB Serial/JTAG console.
  *
- * Formats using the supported printf directives, queues the output with
- * usb_serial_console_write(), then calls usb_serial_console_flush() once.
- * Queueing uses the shared 4 KiB console ring and follows its overwrite and
- * DTR-gating rules. This function never waits for the USB host and does not
- * retry queued bytes beyond the single trailing flush.
+ * Formats the complete message, queues it, and attempts one nonblocking
+ * submission. The call does not wait for the USB host. Queued output may be
+ * retained, overwritten by newer output, or not yet received by the host when
+ * this returns. See usb_serial_console_flush() for submission behavior.
  *
- * @param fmt Non-null format string interpreted as described in the file
- *            comment.
+ * @param fmt Format string interpreted as described in the file comment.
  * @return Total number of formatted characters, or 0 if fmt is null. This is
- *         not a count of bytes accepted by the USB host; some or all queued
- *         bytes may remain unsent.
+ *         not a count of characters received by the USB host.
  */
 int printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
 /**
  * @brief Format text through a caller-supplied write callback.
  *
- * Formats without dynamic allocation and invokes write_fn once for each
- * formatted chunk, with up to 32 bytes per call. The callback's return value
- * is ignored. A null write_fn or fmt returns 0 without calling write_fn.
+ * The callback may be called multiple times per invocation; each call
+ * receives a contiguous portion of the formatted output. The callback's return
+ * value is ignored. A null write_fn or fmt returns 0 without calling write_fn.
  *
- * @param write_fn Non-null callback that receives formatted bytes. It must
- *                 accept any byte count from 1 through 32.
+ * @param write_fn Non-null callback that receives formatted bytes.
  * @param fmt Format string interpreted as described in the file comment.
  * @return Total number of formatted characters, or 0 if write_fn or fmt is
  *         null.
@@ -61,13 +53,11 @@ size_t printfs(size_t (*write_fn)(const char *data, size_t len),
                const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 
 /**
- * @brief Append bytes to the console transmit ring without submitting them.
+ * @brief Queue bytes for console output without submitting them.
  *
- * Stores bytes in the fixed 4 KiB console ring. If appending len bytes would
- * exceed capacity, the oldest queued bytes are discarded so the newest bytes
- * are retained. This function never touches the USB FIFO and never waits for
- * the USB host; call usb_serial_console_flush() to submit queued bytes. Access
- * must be serialized with other console callers.
+ * Queues bytes for a later usb_serial_console_flush() call. If the queue fills,
+ * the oldest queued bytes are discarded so the newest bytes are retained. This
+ * function never waits for the USB host.
  *
  * @param data Source bytes. May be null only when len is zero.
  * @param len Number of bytes to append.
@@ -77,12 +67,11 @@ size_t printfs(size_t (*write_fn)(const char *data, size_t len),
 size_t usb_serial_console_write(const char *data, size_t len);
 
 /**
- * @brief Read available bytes from the USB Serial/JTAG console input FIFO.
+ * @brief Read currently available console input.
  *
- * Copies bytes that are already available from the USB OUT FIFO, up to len
- * bytes. It never waits for a new USB packet. Reads are gated on host DTR:
- * when DTR is clear, or when data is null with len nonzero, the call does not
- * access the FIFO and returns 0.
+ * Copies bytes already received from the USB host, up to len bytes. It never
+ * waits for new input. When no host is connected, or the host has not asserted
+ * its connection state, the call returns 0 without reading.
  *
  * @param data Destination buffer. May be null only when len is zero.
  * @param len Maximum number of bytes to copy.
@@ -92,38 +81,55 @@ size_t usb_serial_console_write(const char *data, size_t len);
 size_t usb_serial_console_read(void *data, size_t len);
 
 /**
- * @brief Submit queued console bytes without waiting for the USB host.
+ * @brief Check whether the host handshake is complete.
  *
- * Repeatedly peeks up to 63 bytes from the console ring and passes them to
- * usb_serial_write(), discarding only the bytes accepted by the USB
- * controller. Each packet is kept below the 64-byte endpoint maximum so it is
- * submitted as a short packet that ends the USB transfer immediately; a full
- * 64-byte packet would leave the host waiting for another packet or a
- * zero-length packet. Stops when the ring is empty, the host DTR line is
- * clear, or the IN FIFO cannot accept more data. Unsent bytes remain queued
- * for a later call. This function never blocks; call it again after the host
- * consumes a pending packet or asserts DTR. Access must be serialized with
- * other console callers.
+ * @return true when console output submission is enabled, either because the
+ *         host handshake completed or because the simulator treats the host as
+ *         ready.
+ */
+bool usb_serial_console_host_ready(void);
+
+/**
+ * @brief Wait for the host newline handshake.
+ *
+ * Blocks until a newline is received from the host, then enables console
+ * output submission. Input bytes received before the newline are consumed.
+ * Returns immediately on the simulator. This function does not submit queued
+ * output itself. It blocks forever if no host sends the handshake newline.
+ */
+void usb_serial_console_wait_host(void);
+
+/**
+ * @brief Attempt the host handshake and submit queued console output.
+ *
+ * Before the handshake completes, this polls available console input for a
+ * newline. If the newline is not available, it returns immediately without
+ * submitting output and leaves queued bytes unchanged. Once the handshake is
+ * complete, it submits as much queued output as the host connection accepts
+ * without waiting, leaving any unsent bytes queued for a later call.
+ *
+ * This function never blocks. Call it again after the host sends the
+ * handshake, becomes ready to receive data, or consumes previously submitted
+ * output.
  */
 void usb_serial_console_flush(void);
 
 /**
- * @brief Block until the console transmit ring is empty.
+ * @brief Wait for the handshake, then block until queued output is submitted.
  *
- * Repeatedly calls usb_serial_console_flush() while
- * usb_serial_console_empty() is false. This waits until every queued byte has
- * been accepted by the USB controller, not necessarily received by the USB
- * host: the final submitted packet may still be pending in the controller's
- * IN FIFO. It busy-waits and never yields or sleeps.
+ * First waits for the host newline handshake. Then repeatedly calls
+ * usb_serial_console_flush() until no queued bytes remain. Completion means
+ * the queued bytes were accepted for transmission, not that the host
+ * application has received them. It busy-waits and does not yield or sleep.
  *
- * @warning If host DTR is clear, the host stops consuming packets, or no USB
- *          host is attached while queued bytes remain, this function never
- *          returns. Access must be serialized with other console callers.
+ * @warning Never returns if no host sends the handshake newline, if the host
+ *          disconnects, or if the host stops receiving output while bytes
+ *          remain queued.
  */
 void usb_serial_console_flush_blocking(void);
 
 /**
- * @brief Count bytes currently queued in the console transmit ring.
+ * @brief Count bytes currently queued for console output.
  *
  * @return Number of queued bytes, from zero through
  *         usb_serial_console_capacity().
@@ -131,23 +137,23 @@ void usb_serial_console_flush_blocking(void);
 size_t usb_serial_console_size(void);
 
 /**
- * @brief Get the console transmit ring capacity in bytes.
+ * @brief Get the maximum number of queued console output bytes.
  *
- * @return Fixed ring capacity, currently 4096 bytes.
+ * @return Queue capacity in bytes.
  */
 size_t usb_serial_console_capacity(void);
 
 /**
- * @brief Check whether the console transmit ring holds no bytes.
+ * @brief Check whether no console output bytes are queued.
  *
  * @return true when no queued bytes are waiting to be submitted.
  */
 bool usb_serial_console_empty(void);
 
 /**
- * @brief Check whether the console transmit ring is full.
+ * @brief Check whether the console output queue is full.
  *
- * A full ring still accepts writes by discarding its oldest queued bytes.
+ * A full queue still accepts writes by discarding its oldest queued bytes.
  *
  * @return true when usb_serial_console_size() equals
  *         usb_serial_console_capacity().
@@ -155,21 +161,20 @@ bool usb_serial_console_empty(void);
 bool usb_serial_console_full(void);
 
 /**
- * @brief Discard all queued console transmit bytes in O(1) time.
+ * @brief Discard all queued console output in O(1) time.
  *
- * Does not touch the USB controller or an already submitted packet. Access
- * must be serialized with other console callers.
+ * Does not recall output already accepted for transmission. Serialize access
+ * with other console callers.
  */
 void usb_serial_console_clear(void);
 
 /**
  * @brief Format text to the USB Serial/JTAG console followed by CRLF.
  *
- * Equivalent to calling printf() with fmt followed by "\r\n". The value and
- * restrictions of printf() apply, including one trailing console flush.
+ * Equivalent to calling printf() with fmt followed by "\r\n". The behavior
+ * and return value of printf() apply.
  *
- * @param fmt Non-null format string interpreted as described in the file
- *            comment.
+ * @param fmt Format string interpreted as described in the file comment.
  * @return Total number of formatted characters, or 0 if fmt is null.
  */
 #define PRINTLN(fmt, ...) printf(fmt "\r\n" __VA_OPT__(, ) __VA_ARGS__)
