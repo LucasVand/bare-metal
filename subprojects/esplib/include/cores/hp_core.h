@@ -3,8 +3,10 @@
  * @brief Control the HP core and inspect its power state.
  *
  * Both cores can use this API. Release shared locks before sleeping or
- * stopping HP. If LP is the only wake source, it must call hp_core_start()
- * before it stops. HP task deadlines alone cannot wake the processor.
+ * stopping HP. The LP software trigger is always enabled as an HP wake source
+ * while HP sleeps, so LP can wake HP after its own wake event resumes it.
+ * If LP is the only wake source, it must call hp_core_start() before HP
+ * requests sleep. HP task deadlines alone cannot wake the processor.
  *
  * @code{.c}
  * #include "cores/hp_core.h"
@@ -73,13 +75,18 @@ HpWakeCause hp_core_get_wakeup_cause(void);
 /**
  * @brief Suspend HP while retaining its tasks and heap.
  *
- * On HP, the call blocks until wake or rejection. On LP, it requests
- * light sleep at the next HP scheduler switch. A new request replaces
- * any pending sleep mode.
+ * On HP, this call enters light sleep immediately. It blocks until a wake event
+ * or sleep rejection, so no HP task runs while it is waiting; it returns true
+ * after wake or false if retention is unsafe or sleep is rejected.
  *
- * @return On HP, true after wake or false if no suitable wake source is
- *         available, retention is unsafe or sleep is rejected. On LP, true
- *         if requested or already in light sleep, false during deep sleep.
+ * On LP, this call does not suspend HP immediately. It records a pending
+ * request and returns without waiting for HP to sleep. HP enters light sleep
+ * at its next scheduler switch. A new request from LP before that switch
+ * replaces the pending mode.
+ *
+ * @return On HP, true after wake or false if retention is unsafe or sleep is
+ *         rejected. On LP, true if the request was recorded or HP is already
+ *         in light sleep; false if HP is in deep sleep or another mode.
  *         Acceptance does not guarantee HP will enter sleep.
  */
 bool hp_core_sleep(void);
@@ -87,13 +94,22 @@ bool hp_core_sleep(void);
 /**
  * @brief Power down HP until a deep-sleep wake restarts the firmware.
  *
- * Wake recreates the HP heap, scheduler and command queues. Pending
- * commands are lost. LP tasks must stop using pointers into HP SRAM,
- * including task arguments, before HP powers down.
+ * On HP, this call enters deep sleep immediately. It blocks while requesting
+ * sleep. Successful deep sleep powers down HP SRAM and CPU, so the call never
+ * returns through the normal path: on wake the firmware restarts from reset
+ * and runs its boot path. It returns false only if sleep cannot be entered or
+ * is rejected before power-down.
  *
- * @return On HP, only failure returns, with false. On LP, true requests
- *         deep sleep at the next HP scheduler switch or indicates HP is
- *         already in deep sleep. Returns false during light sleep.
+ * On LP, this call does not stop HP immediately. It records a pending
+ * deep-sleep request and returns without waiting for HP to enter sleep. HP
+ * enters deep sleep at its next scheduler switch. A new request from LP before
+ * that switch replaces the pending mode. HP wakes through the normal reset
+ * path. LP tasks must stop using pointers into HP SRAM, including task
+ * arguments, before HP powers down.
+ *
+ * @return On HP, only failure returns, with false. On LP, true requests deep
+ *         sleep or indicates HP is already in deep sleep; false if HP is in
+ *         light sleep.
  */
 bool hp_core_stop(void);
 

@@ -15,12 +15,17 @@ static RingBuffer usb_serial_console_ring = {
     .element_size = 1,
 };
 
+// Keep every CDC-ACM packet below the 64-byte endpoint maximum. A full
+// 64-byte packet leaves the USB transfer open until another packet or a
+// zero-length packet arrives, so the host can withhold already-sent data.
+#define USB_CONSOLE_PACKET_SIZE (USB_SERIAL_JTAG_PACKET_SIZE - 1u)
+
 void usb_serial_console_flush(void) {
-  uint8_t buffer[USB_SERIAL_JTAG_PACKET_SIZE];
+  uint8_t buffer[USB_CONSOLE_PACKET_SIZE];
 
   for (;;) {
-    size_t count = ring_buffer_byte_peek(&usb_serial_console_ring, buffer,
-                                         sizeof(buffer));
+    size_t count =
+        ring_buffer_byte_peek(&usb_serial_console_ring, buffer, sizeof(buffer));
     if (count == 0) {
       break;
     }
@@ -32,6 +37,12 @@ void usb_serial_console_flush(void) {
 
     /* Discard only the bytes that USB accepted. */
     ring_buffer_byte_read(&usb_serial_console_ring, buffer, sent);
+  }
+}
+
+void usb_serial_console_flush_blocking(void) {
+  while (!usb_serial_console_empty()) {
+    usb_serial_console_flush();
   }
 }
 
@@ -69,4 +80,3 @@ bool usb_serial_console_full(void) {
 void usb_serial_console_clear(void) {
   ring_buffer_clear(&usb_serial_console_ring);
 }
-

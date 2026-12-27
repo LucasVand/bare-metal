@@ -26,8 +26,7 @@ __attribute__((naked, section(".lp_entry"), noreturn)) void lp_start(void) {
 }
 
 static void lp_first_task(void *arg) {
-  __lp_boot_ack = LP_ACK_READY;
-  asm volatile("fence iorw, iorw" ::: "memory");
+  lp_control_set_ack(LP_ACK_READY);
   if (lp_main) {
     lp_main(arg);
   }
@@ -44,8 +43,7 @@ __attribute__((used, noreturn)) static void lp_start_c(void) {
     }
   }
 
-  __lp_boot_ack = LP_ACK_FAILED;
-  asm volatile("fence iorw, iorw" ::: "memory");
+  lp_control_set_ack(LP_ACK_FAILED);
   rtc_timer_disable(RTC_TIMER_LP);
   for (;;) {
     scheduler_hal_idle();
@@ -59,7 +57,7 @@ bool lp_core_sleep(void) {
   pmu_hal_lp_sleep_configure(true, false);
   PMU->lp_int_clear.val = PMU_LP_IRQ_WAKEUP | PMU_LP_IRQ_HP_TRIGGER;
   asm volatile("fence iorw, iorw" ::: "memory");
-  __lp_boot_ack = LP_ACK_SLEEPING;
+  lp_control_set_ack(LP_ACK_SLEEPING);
   __lp_sleep_request = 0;
   asm volatile("fence w, r" ::: "memory");
   if (__lp_stop_request == 1) {
@@ -79,8 +77,7 @@ bool lp_core_sleep(void) {
   if (__lp_stop_request == 1) {
     lp_core_stop();
   }
-  __lp_boot_ack = LP_ACK_READY;
-  asm volatile("fence iorw, iorw" ::: "memory");
+  lp_control_set_ack(LP_ACK_READY);
   scheduler_hal_irq_restore(enabled);
   return true;
 }
@@ -95,8 +92,7 @@ _Noreturn void lp_core_stop(void) {
   wakeup_capture_hp();
   __lp_sleep_request = 0;
   __lp_stop_request = 0;
-  __lp_boot_ack = LP_ACK_STOPPED;
-  asm volatile("fence iorw, iorw" ::: "memory");
+  lp_control_set_ack(LP_ACK_STOPPED);
   pmu_hal_lp_request_sleep();
   for (;;) {
     scheduler_hal_idle();

@@ -50,7 +50,6 @@ bool hp_core_start(void) {
   return true;
 }
 #else
-#include "cores/lp_core.h"
 #include "hp_core_int.h"
 
 void hp_core_init(void) {
@@ -75,12 +74,10 @@ static bool sleep_hp(uint32_t mode, bool remote) {
   if (deep) {
     sources &= PMU_HP_WAKE_GPIO | PMU_HP_WAKE_BEACON | PMU_HP_WAKE_TIMER;
   }
-  if (lp_core_is_running() && !lp_core_get_status().sleep_pending) {
-    sources |= PMU_HP_WAKE_LP;
-  } else if (!sources) {
-    atomic_store(&control.pending, 0);
-    return false;
-  }
+  // LP can wake HP after an LP-side wake source (GPIO, timer, UART) resumes
+  // it, so always enable the LP software trigger even if LP is currently
+  // sleeping or has not reported ready yet.
+  sources |= PMU_HP_WAKE_LP;
   if (!pmu_hal_hp_retention_safe()) {
     atomic_store(&control.pending, 0);
     return false;

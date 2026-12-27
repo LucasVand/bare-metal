@@ -4,6 +4,8 @@
  *
  * HP loads and starts LP firmware. Both cores can request LP sleep or
  * stop LP. Release shared locks before suspending or stopping the core.
+ * HP controller state and the epoch-tagged LP acknowledgement live in LP RAM,
+ * so they survive HP deep sleep while the LP domain remains powered.
  *
  * Optionally define LPRAM void lp_main(void *arg) in an application source
  * file to run at LP startup. It receives NULL. If omitted or once it returns,
@@ -60,7 +62,10 @@ typedef struct {
 
 /**
  * @brief Read LP power and wake information in O(1) time. HP only.
- * @return Current snapshot. A pending request can still be cancelled.
+ * @return Current snapshot. A pending request can still be cancelled. After
+ *         an HP deep-sleep wake the lifecycle state is restored from retained
+ *         LP RAM when valid; stale acknowledgements from another boot attempt
+ *         are ignored by epoch.
  */
 LpCoreStatus lp_core_get_status(void);
 
@@ -85,7 +90,9 @@ LpWakeCause lp_core_get_wakeup_cause(void);
  * automatically when needed.
  *
  * @return true if prepared, running or asleep. Returns false if LP is busy
- *         starting, failed to boot, or the image could not be loaded.
+ *         starting, failed to boot, or the image could not be loaded. After
+ *         an HP deep-sleep wake the retained state is reused when valid;
+ *         otherwise LP is treated as uninitialized and prepared fresh.
  */
 bool lp_core_init(void);
 
@@ -98,32 +105,50 @@ bool lp_core_init(void);
  *
  * @return true if signalled, already starting or ready. Returns false
  *         if initialization fails or LP previously reported a boot failure.
- *         Use lp_core_is_running() to check readiness separately.
+ *         Use lp_core_is_running() to check readiness separately. A fresh
+ *         boot receives a new epoch; resuming from sleep keeps the current
+ *         epoch so the retained LP acknowledgement remains valid.
  */
 bool lp_core_start(void);
 
 /**
  * @brief Suspend LP while retaining its tasks and heap.
  *
- * On LP, wait for a power management wake event. HP can wake LP with
- * lp_core_start(). LP task deadlines alone cannot wake a suspended core.
+ * On HP, this call does not suspend LP immediately. If LP is ready, it records
+ * a pending sleep request and returns true without waiting for LP to
+ * acknowledge or enter sleep. LP checks the request at its next scheduler
+ * switch. If LP is already sleeping, it returns
+ * true; if LP is neither ready nor sleeping, it returns false.
  *
- * @return On LP, true after wake. On HP, true if sleep was requested for
- *         the next LP scheduler switch or LP is already asleep. Returns
- *         false on HP if LP is neither ready nor asleep.
+ * On LP, this call suspends LP immediately in the calling context and blocks
+ * until a power management wake event arrives or a pending stop request is
+ * handled. HP can wake LP with lp_core_start(). LP task deadlines alone cannot
+ * wake a suspended core.
+ *
+ * @return On LP, true after wake; it does not return while asleep. On HP, true
+ *         if the sleep request was recorded or LP is already asleep; false if
+ *         LP is neither ready nor asleep.
  */
 bool lp_core_sleep(void);
 
 /**
  * @brief Stop LP and discard its execution state.
  *
- * From HP, request shutdown at the next LP scheduler switch and return
- * without waiting. A sleeping LP wakes to shut down. LP tasks can still
- * run until the switch. Calling lp_core_start() can cancel a pending stop.
+ * From HP, for a live LP in starting, ready or sleeping state, this call
+ * records a stop request and returns immediately without waiting for LP to
+ * acknowledge it. LP tasks can run until LP's next scheduler switch. LP then
+ * stops itself and publishes the stop. A pending stop cannot be cancelled. If
+ * LP is uninitialized, loaded, failed or already stopping, HP force-stops and
+ * resets it synchronously, which blocks briefly while the PMU stops the core,
+ * then returns.
  *
- * From LP, stop immediately and never return. After shutdown, the next
- * start discards queued LP commands and boots fresh firmware. LP heap
- * pointers and task handles expire on stop. LPSHARED objects survive.
+ * From LP, this call stops the core immediately in the calling context and
+ * never returns. The core publishes the stop and enters its stopped sleep
+ * loop; HP observes the stop on a later state refresh.
+ *
+ * After shutdown, the next start discards queued LP commands and boots fresh
+ * firmware. LP heap pointers and task handles expire on stop. LPSHARED objects
+ * survive.
  */
 #ifdef ESPLIB_LP_CORE
 _Noreturn void lp_core_stop(void);

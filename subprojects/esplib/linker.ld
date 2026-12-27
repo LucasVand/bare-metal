@@ -58,7 +58,7 @@ SECTIONS {
   __bss_size = __vbss_end - __vbss_start;
 
   /* The embedded LP object supplies the addresses from the final LP link. */
-  .queue_state (__lp_boot_ack + 4) (NOLOAD) : {
+  .queue_state (__lp_stop_request + 4) (NOLOAD) : {
     KEEP(*(.queue_state))
     KEEP(*(.hp_control))
     KEEP(*(.wake_lock))

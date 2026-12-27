@@ -58,8 +58,6 @@ SECTIONS {
     . += 4;
     __lp_stop_request = .;
     . += 4;
-    __lp_boot_ack = .;
-    . += 4;
   } > lp_ram
 
   .queue_state (NOLOAD) : {

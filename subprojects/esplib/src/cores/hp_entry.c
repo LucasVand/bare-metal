@@ -3,6 +3,7 @@
 #include "heap_int.h"
 #include "hp_core_int.h"
 #include "interrupt_int.h"
+#include "lp_core_int.h"
 #include "stdio.h"
 #include "sys_start.h"
 #include "systimer.h"
@@ -29,6 +30,7 @@ __attribute__((used, noreturn)) static void hp_start_c(void) {
   start_bss();
 
   wakeup_hp_boot();
+  lp_core_restore_boot_state();
   PRINTLN("Starting system...");
 
   systimer_init();

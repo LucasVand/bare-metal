@@ -68,4 +68,4 @@ fi
 
 echo "Connected to $port at 115200 baud."
 echo "Press Ctrl+T, then q to quit tio."
-exec tio -b 115200 "$port"
+exec tio -b 115200 --script 'write("\n")' "$port"

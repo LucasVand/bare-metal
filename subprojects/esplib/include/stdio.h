@@ -94,15 +94,33 @@ size_t usb_serial_console_read(void *data, size_t len);
 /**
  * @brief Submit queued console bytes without waiting for the USB host.
  *
- * Repeatedly peeks up to 64 bytes from the console ring and passes them to
+ * Repeatedly peeks up to 63 bytes from the console ring and passes them to
  * usb_serial_write(), discarding only the bytes accepted by the USB
- * controller. Stops when the ring is empty, the host DTR line is clear, or
- * the IN FIFO cannot accept more data. Unsent bytes remain queued for a later
- * call. This function never blocks; call it again after the host consumes a
- * pending packet or asserts DTR. Access must be serialized with other console
- * callers.
+ * controller. Each packet is kept below the 64-byte endpoint maximum so it is
+ * submitted as a short packet that ends the USB transfer immediately; a full
+ * 64-byte packet would leave the host waiting for another packet or a
+ * zero-length packet. Stops when the ring is empty, the host DTR line is
+ * clear, or the IN FIFO cannot accept more data. Unsent bytes remain queued
+ * for a later call. This function never blocks; call it again after the host
+ * consumes a pending packet or asserts DTR. Access must be serialized with
+ * other console callers.
  */
 void usb_serial_console_flush(void);
+
+/**
+ * @brief Block until the console transmit ring is empty.
+ *
+ * Repeatedly calls usb_serial_console_flush() while
+ * usb_serial_console_empty() is false. This waits until every queued byte has
+ * been accepted by the USB controller, not necessarily received by the USB
+ * host: the final submitted packet may still be pending in the controller's
+ * IN FIFO. It busy-waits and never yields or sleeps.
+ *
+ * @warning If host DTR is clear, the host stops consuming packets, or no USB
+ *          host is attached while queued bytes remain, this function never
+ *          returns. Access must be serialized with other console callers.
+ */
+void usb_serial_console_flush_blocking(void);
 
 /**
  * @brief Count bytes currently queued in the console transmit ring.
