@@ -37,12 +37,13 @@ __attribute__((used, noreturn)) static void hp_start_c(void) {
 
   systimer_init();
   interrupt_start();
-  if (!usb_serial_console_start()) {
-    PRINTLN("(FATAL) Unable to start USB console interrupt");
-  }
   heap_start();
   task_cross_core_init();
   hp_core_init();
+  // The USB PHY requires the system PLL configured by hp_core_init().
+  if (!usb_serial_console_start()) {
+    PRINTLN("(FATAL) Unable to start USB console interrupt");
+  }
 
   // The super watchdog runs independently of the LP CPU and RTC watchdog.
   RTC_WDT->swdwprotect = WDT_WPROTECT_KEY;

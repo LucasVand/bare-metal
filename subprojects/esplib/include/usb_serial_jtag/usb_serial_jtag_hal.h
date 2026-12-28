@@ -617,13 +617,14 @@ static inline void usb_serial_jtag_config_update(void) {
 /**
  * @brief Initialize the USB Serial/JTAG controller for normal use.
  *
- * Enables the bus clock, pulses reset, powers the controller memory, selects
- * the internal PHY and enables the USB pads. Interrupt enables and peripheral
- * interrupt routing are left unchanged.
+ * Enables the bus clock, selects the internal PHY and enables the USB pads.
+ * Like the ESP-IDF driver, it does not reset the controller or modify memory
+ * power, because the reset defaults already enable the controller memory and
+ * resetting after boot loses the existing USB enumeration while the host keeps
+ * using the old device address. Interrupt enables and peripheral interrupt
+ * routing are left unchanged.
  */
 static inline void usb_serial_jtag_init(void) {
   usb_serial_jtag_enable_clock(true);
-  usb_serial_jtag_reset();
-  usb_serial_jtag_set_memory_enabled(true);
   usb_serial_jtag_phy_set_defaults();
 }

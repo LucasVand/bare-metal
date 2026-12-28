@@ -8,13 +8,18 @@
 #include "stdio.h"
 #include "systimer.h"
 #include "task.h"
+#include "uart.h"
+#include "uart/uart_hal.h"
+#include "usb_serial.h"
+#include "usb_serial_console.h"
+#include "usb_serial_jtag/usb_serial_jtag_hal.h"
 
 int count = 0;
 int last_time = 0;
 void isr(void *arg) {
 
   gpio_interrupt_clear(GPIO_MASK_0);
-  if (systimer_now() - last_time < systimer_ticks_to_ms(30)) {
+  if (systimer_now() - last_time < systimer_ticks_to_ms(100)) {
     return;
   }
   gpio_toggle_level(GPIO_MASK_1);
@@ -25,7 +30,7 @@ void isr(void *arg) {
 void main() {
 
   PRINTLN("please work and print");
-  gpio_pin_mode(GPIO_MASK_1, GPIO_MODE_OUTPUT);
+  gpio_pin_mode(GPIO_MASK_1 | GPIO_MASK_11, GPIO_MODE_OUTPUT);
   GpioConfig g = (GpioConfig){.pin_mask = GPIO_MASK_0,
                               .mode = GPIO_MODE_INPUT,
                               .pull = GPIO_PULL_DOWN,
@@ -51,4 +56,11 @@ void main() {
 
   gpio_interrupt_enable(GPIO_MASK_0, true);
   PRINTLN("all registered");
+  while (1) {
+    task_delay_ms(500);
+
+    gpio_write(GPIO_MASK_11, usb_serial_console_empty());
+
+    PRINTLN("pelase im going to die");
+  }
 }

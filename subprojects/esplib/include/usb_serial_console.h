@@ -4,10 +4,11 @@
  *
  * Output is queued in a fixed ring buffer. If the queue fills, the oldest
  * queued bytes are discarded so newer diagnostics are retained. Printing never
- * waits for the USB host. Output drains through a lightweight USB serial-in
- * empty interrupt: the first packet is submitted directly by
- * usb_serial_console_flush(), and the ISR submits subsequent packets as the
- * host consumes each previous packet.
+ * waits for the USB host. Bytes remain queued until the host asserts DTR and
+ * usb_serial_console_flush() submits them. Output then drains through a
+ * lightweight USB serial-in empty interrupt: the first packet is submitted
+ * directly by usb_serial_console_flush(), and the ISR submits subsequent
+ * packets as the host consumes each previous packet.
  *
  * Input is read directly from the USB Serial/JTAG OUT FIFO and never waits for
  * a new USB packet.
@@ -52,16 +53,18 @@ size_t usb_serial_console_write(const char *data, size_t len);
 size_t usb_serial_console_read(void *data, size_t len);
 
 /**
- * @brief Submit the first queued packet and arm interrupt-driven draining.
+ * @brief Submit queued output and arm interrupt-driven draining.
  *
- * When the USB serial-in-empty interrupt is not already active, this submits
- * one queued packet through usb_serial_write_packet() and enables the
- * interrupt. As the host consumes each packet, the ISR sends the next packet
- * and disables the interrupt once the queue is empty. If the interrupt is
- * already active, the call returns without submitting another packet.
+ * When the host asserts DTR, this attempts to submit one queued packet through
+ * usb_serial_write_packet(). If bytes remain, it enables the USB serial-in
+ * empty interrupt so the ISR sends the next packet as the host consumes each
+ * previous packet. When the host is not connected, bytes stay in the software
+ * ring and the hardware FIFO is left untouched. Call this periodically from
+ * task context so output queued before the host opens the port is eventually
+ * submitted.
  *
  * This function masks local interrupts around the shared queue state and
- * never waits for the host. Call it from task context.
+ * never waits for the host.
  */
 void usb_serial_console_flush(void);
 

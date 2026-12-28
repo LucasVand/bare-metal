@@ -11,7 +11,8 @@ bool usb_serial_host_connected(void) {
 }
 
 static bool usb_serial_tx_fifo_free(void) {
-  if (USB_SERIAL_JTAG->ep1_conf.bits.serial_in_ep_data_free) {
+  if (USB_SERIAL_JTAG->ep1_conf.bits.serial_in_ep_data_free &&
+      USB_SERIAL_JTAG->in_ep1_st.bits.state == 1u) {
     return true;
   }
 
@@ -28,8 +29,7 @@ static bool usb_serial_tx_fifo_free(void) {
 }
 
 size_t usb_serial_write_packet(const void *data, size_t size) {
-  if (!data || size == 0 || !usb_serial_host_connected() ||
-      !usb_serial_tx_fifo_free()) {
+  if (!data || size == 0 || !usb_serial_tx_fifo_free()) {
     return 0;
   }
 
@@ -49,7 +49,7 @@ size_t usb_serial_write_packet(const void *data, size_t size) {
 }
 
 size_t usb_serial_write(const void *data, size_t size) {
-  if (!data || size == 0 || !usb_serial_host_connected()) {
+  if (!data || size == 0) {
     return 0;
   }
 

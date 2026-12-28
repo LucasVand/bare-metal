@@ -32,25 +32,29 @@ static void usb_serial_console_isr_set(bool enabled) {
     usb_serial_jtag_interrupt_disable(in.val);
   }
 }
-static bool usb_serial_console_isr_enabled() {
-  return ((UsbSerialJtagIntEnaReg)usb_serial_jtag_interrupt_enabled())
-             .bits.serial_in_empty == 1;
-}
-
 static void usb_serial_console_isr(void *arg);
+static bool usb_serial_console_ready;
 
 bool usb_serial_console_start(void) {
-  return irq_register_isr(
+  usb_serial_jtag_init();
+  bool registered = irq_register_isr(
       &(IRQConfigIsr){.isr = usb_serial_console_isr,
                       .trigger = INTERRUPT_LEVEL,
                       .source = INTERRUPT_SOURCE_USB_SERIAL_JTAG,
                       .irq_priority = 1,
                       .line = 2,
                       .arg = NULL});
+  usb_serial_console_ready = true;
+  usb_serial_console_flush();
+  return registered;
 }
 
 static char isr_buffer[64];
 static bool usb_serial_console_transfer() {
+  if (!usb_serial_console_ready || !usb_serial_host_connected()) {
+    return 0;
+  }
+
   size_t bytes = ring_buffer_byte_peek(&usb_serial_console_ring, isr_buffer,
                                        USB_CONSOLE_PACKET_SIZE);
 
@@ -67,7 +71,8 @@ static void usb_serial_console_isr(void *arg) {
 
   usb_serial_console_transfer();
 
-  if (ring_buffer_empty(&usb_serial_console_ring)) {
+  if (ring_buffer_empty(&usb_serial_console_ring) ||
+      !usb_serial_host_connected()) {
     usb_serial_console_isr_set(false);
   }
 }
@@ -75,14 +80,15 @@ static void usb_serial_console_isr(void *arg) {
 void usb_serial_console_flush(void) {
   CRITICAL_SECTION_START();
 
-  // if isr is set it will flush when its ready
-  if (usb_serial_console_isr_enabled()) {
+  if (!usb_serial_console_ready) {
     CRITICAL_SECTION_END();
     return;
   }
-  // else we need to send the first packet and enable the interrupt
+
   usb_serial_console_transfer();
-  if (!usb_serial_console_empty()) {
+  if (usb_serial_console_empty()) {
+    usb_serial_console_isr_set(false);
+  } else if (usb_serial_host_connected()) {
     usb_serial_console_isr_set(true);
   }
 

@@ -7,7 +7,8 @@
 #define SINK_BUF_LEN 32
 
 typedef struct {
-  size_t (*write_fn)(const char *data, size_t len);
+  void (*write_fn)(void *ctx, const char *data, size_t len);
+  void *ctx;
   char buf[SINK_BUF_LEN];
   size_t fill;
   size_t total;
@@ -15,7 +16,7 @@ typedef struct {
 
 static void sink_flush(sink_t *s) {
   if (s->fill > 0) {
-    s->write_fn(s->buf, s->fill);
+    s->write_fn(s->ctx, s->buf, s->fill);
     s->fill = 0;
   }
 }
@@ -83,14 +84,16 @@ static void emit_num(sink_t *s, uint64_t value, uint32_t base, int upper,
   }
 }
 
-static size_t format_impl(size_t (*write_fn)(const char *data, size_t len),
-                          const char *fmt, va_list args) {
+static size_t format_impl(void (*write_fn)(void *ctx, const char *data,
+                                           size_t len),
+                          void *ctx, const char *fmt, va_list args) {
   if (write_fn == NULL || fmt == NULL) {
     return 0;
   }
 
   sink_t s = {0};
   s.write_fn = write_fn;
+  s.ctx = ctx;
 
   for (const char *p = fmt; *p != '\0'; p++) {
     if (*p != '%') {
@@ -250,19 +253,63 @@ static size_t format_impl(size_t (*write_fn)(const char *data, size_t len),
   return s.total;
 }
 
+typedef struct {
+  size_t (*write_fn)(const char *data, size_t len);
+} printfs_ctx_t;
+
+static void printfs_write(void *ctx, const char *data, size_t len) {
+  const printfs_ctx_t *sink = ctx;
+  sink->write_fn(data, len);
+}
+
 size_t printfs(size_t (*write_fn)(const char *data, size_t len),
                const char *fmt, ...) {
+  if (write_fn == NULL) {
+    return 0;
+  }
+
+  printfs_ctx_t ctx = {.write_fn = write_fn};
   va_list args;
   va_start(args, fmt);
-  size_t count = format_impl(write_fn, fmt, args);
+  size_t count = format_impl(printfs_write, &ctx, fmt, args);
   va_end(args);
   return count;
+}
+
+typedef struct {
+  char *cursor;
+} sprintf_ctx_t;
+
+static void sprintf_write(void *ctx, const char *data, size_t len) {
+  sprintf_ctx_t *sink = ctx;
+  for (size_t i = 0; i < len; i++) {
+    *sink->cursor++ = data[i];
+  }
+}
+
+int sprintf(char *str, const char *fmt, ...) {
+  if (str == NULL || fmt == NULL) {
+    return 0;
+  }
+
+  sprintf_ctx_t ctx = {.cursor = str};
+  va_list args;
+  va_start(args, fmt);
+  size_t count = format_impl(sprintf_write, &ctx, fmt, args);
+  va_end(args);
+  *ctx.cursor = '\0';
+  return (int)count;
+}
+
+static void usb_console_write(void *ctx, const char *data, size_t len) {
+  (void)ctx;
+  usb_serial_console_write(data, len);
 }
 
 int printf(const char *fmt, ...) {
   va_list args;
   va_start(args, fmt);
-  size_t count = format_impl(usb_serial_console_write, fmt, args);
+  size_t count = format_impl(usb_console_write, NULL, fmt, args);
   usb_serial_console_flush();
   va_end(args);
   return (int)count;

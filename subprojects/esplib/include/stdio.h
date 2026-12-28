@@ -8,11 +8,12 @@
  * The supporting console API is declared in usb_serial_console.h.
  *
  * printf() formats one complete message, queues it, and attempts one
- * nonblocking output submission. printfs() formats through a caller-supplied
- * callback instead. The supported format directives are %c, %s, %d, %i, %u,
- * %x, %X, %p and %%. The '-', '0', '+', ' ' and '#' flags are accepted; only
- * '-' and '0' affect output. Field width, precision, and h, hh, l, ll and z
- * length modifiers are accepted. Unsupported conversion characters produce no
+ * nonblocking output submission. sprintf() writes a complete message into a
+ * caller-supplied buffer instead. printfs() formats through a caller-supplied
+ * callback. The supported format directives are %c, %s, %d, %i, %u, %x, %X,
+ * %p and %%. The '-', '0', '+', ' ' and '#' flags are accepted; only '-' and
+ * '0' affect output. Field width, precision, and h, hh, l, ll and z length
+ * modifiers are accepted. Unsupported conversion characters produce no
  * output.
  */
 #pragma once
@@ -33,6 +34,23 @@
  *         not a count of characters received by the USB host.
  */
 int printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+
+/**
+ * @brief Format text into a caller-supplied buffer.
+ *
+ * Writes the formatted bytes followed by a terminating null byte to str. No
+ * bounds checking is performed, so the caller must provide enough space for
+ * the complete formatted output and the terminator.
+ *
+ * @param str Destination buffer. If null, returns 0 without formatting or
+ *     writing anything.
+ * @param fmt Format string interpreted as described in the file comment. If
+ *     null, returns 0 without writing to str.
+ * @return Number of characters written, excluding the terminating null byte,
+ *         or 0 when str or fmt is null.
+ */
+int sprintf(char *str, const char *fmt, ...)
+    __attribute__((format(printf, 2, 3)));
 
 /**
  * @brief Format text through a caller-supplied write callback.
