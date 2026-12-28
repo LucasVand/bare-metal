@@ -1,4 +1,5 @@
 #include "alloc.h"
+#include "cores.h"
 #include "cores/hp_core.h"
 #include "cores/lp_core.h"
 #include "interrupt.h"

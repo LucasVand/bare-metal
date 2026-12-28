@@ -19,30 +19,31 @@ void main(void) {
   gpio_write(GPIO_MASK_11, false);
   PRINTLN("hp core start counter: %d", lp_core_is_running());
 
-  if (!lp_core_init()) {
-    PRINTLN("Failed to init lp core");
-    return;
-  }
-  if (hp_core_get_wakeup_cause() == HP_WAKE_NONE) {
-    counter = 0;
-  }
+  /* if (!lp_core_init()) { */
+  /*   PRINTLN("Failed to init lp core"); */
+  /*   return; */
+  /* } */
+  /* if (hp_core_get_wakeup_cause() == HP_WAKE_NONE) { */
+  /*   counter = 0; */
+  /* } */
+  /**/
+  /* if (!lp_core_start()) { */
+  /*   PRINTLN("failed to start lp core"); */
+  /*   return; */
+  /* } */
 
-  if (!lp_core_start()) {
-    PRINTLN("failed to start lp core");
-    return;
-  }
-
-  gpio_write(GPIO_MASK_10, true);
-  PRINTLN("wake cause %d", hp_core_get_wakeup_cause());
-  if (hp_core_get_wakeup_cause() == HP_WAKE_NONE) {
-    PRINTLN("hp stopping");
-    usb_serial_console_flush_blocking();
-    gpio_write(GPIO_MASK_11, true);
-    task_delay_ms(100);
-    if (!hp_core_stop()) {
-      PRINTLN("hp stopping failed");
-    }
-  }
+  /* gpio_write(GPIO_MASK_10, true); */
+  /* PRINTLN("wake cause %d", hp_core_get_wakeup_cause()); */
+  /* if (hp_core_get_wakeup_cause() == HP_WAKE_NONE) { */
+  /*   PRINTLN("hp stopping"); */
+  /*   return; */
+  /*   usb_serial_console_flush_blocking(); */
+  /*   gpio_write(GPIO_MASK_11, true); */
+  /*   task_delay_ms(100); */
+  /*   if (!hp_core_stop()) { */
+  /*     PRINTLN("hp stopping failed"); */
+  /*   } */
+  /* } */
 
   gpio_write(GPIO_MASK_11, false);
   while (1) {
@@ -61,7 +62,7 @@ void hp_wake_task(void *arg) {
   }
   gpio_lp_toggle_level(GPIO_MASK_1);
   counter = 100;
-  hp_core_start();
+  /* hp_core_start(); */
 }
 
 void lp_main() {

@@ -77,3 +77,14 @@ size_t printfs(size_t (*write_fn)(const char *data, size_t len),
  * @return Total number of formatted characters, or 0 if fmt is null.
  */
 #define PRINTLN(fmt, ...) printf(fmt "\r\n" __VA_OPT__(, ) __VA_ARGS__)
+
+/**
+ * @brief Format text to the USB Serial/JTAG console.
+ *
+ * Equivalent to calling printf() with fmt. The behavior
+ * and return value of printf() apply.
+ *
+ * @param fmt Format string interpreted as described in the file comment.
+ * @return Total number of formatted characters, or 0 if fmt is null.
+ */
+#define PRINT(fmt, ...) printf(fmt __VA_OPT__(, ) __VA_ARGS__)
