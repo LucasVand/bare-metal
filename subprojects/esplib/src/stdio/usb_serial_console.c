@@ -4,6 +4,7 @@
 #include "interrupt.h"
 #include "interrupt/interrupt_hal.h"
 #include "stdio.h"
+#include "systimer.h"
 #include "task.h"
 #include "usb_serial.h"
 #include "usb_serial_console_int.h"
@@ -65,8 +66,21 @@ static void usb_serial_console_host_irq_set(bool enabled) {
   }
 }
 
+static void usb_serial_console_sof_irq_set(bool enabled) {
+  UsbSerialJtagIntEnaReg in = {
+      .bits.sof = 1,
+  };
+  if (enabled) {
+    usb_serial_jtag_interrupt_enable(in.val);
+  } else {
+    usb_serial_jtag_interrupt_disable(in.val);
+  }
+}
+
 static void usb_serial_console_isr(void *arg);
 static bool usb_serial_console_ready;
+static bool usb_serial_console_host_delay;
+static uint64_t usb_serial_console_host_ready_at;
 
 bool usb_serial_console_start(void) {
   usb_serial_jtag_init();
@@ -134,11 +148,34 @@ static void usb_serial_console_isr(void *arg) {
   if (host_events.val) {
     usb_serial_jtag_interrupt_clear(host_events.val);
     if (usb_serial_host_connected()) {
-      usb_serial_console_tx_transfer();
-      usb_serial_console_tx_irq_set(
-          !ring_buffer_empty(&usb_serial_console_tx_ring));
+      // Wait briefly after the host changes lines before submitting output.
+      // Terminals commonly configure and flush the port just after opening,
+      // which would discard packets submitted during that setup window.
+      usb_serial_console_host_ready_at =
+          systimer_now() + systimer_ms_to_ticks(50);
+      usb_serial_console_host_delay = true;
+      usb_serial_console_sof_irq_set(true);
     } else {
+      usb_serial_console_host_delay = false;
+      usb_serial_console_sof_irq_set(false);
       usb_serial_console_tx_irq_set(false);
+    }
+  }
+
+  if (pending.bits.sof) {
+    UsbSerialJtagIntReg clear = {
+        .bits.sof = 1,
+    };
+    usb_serial_jtag_interrupt_clear(clear.val);
+    if (usb_serial_console_host_delay &&
+        systimer_now() >= usb_serial_console_host_ready_at) {
+      usb_serial_console_host_delay = false;
+      usb_serial_console_sof_irq_set(false);
+      if (usb_serial_host_connected()) {
+        usb_serial_console_tx_transfer();
+        usb_serial_console_tx_irq_set(
+            !ring_buffer_empty(&usb_serial_console_tx_ring));
+      }
     }
   }
 
