@@ -887,6 +887,16 @@ static inline uintptr_t hp_hal_set_vector_table(uintptr_t address) {
   return previous & mask;
 }
 /**
+ * @brief Select the crystal as the HP_ROOT_CLK source before entering sleep.
+ *
+ * Programs the low-speed CPU and AHB dividers for an undivided crystal clock
+ * and selects the crystal source. Do not call while another caller depends on
+ * the PLL frequency; restore the PLL with hp_hal_set_clock_source_bbpll()
+ * after a retained wake.
+ */
+void hp_hal_set_clock_source_xtal_for_sleep(void);
+
+/**
  * @brief Power on, stabilize, and select the HP system PLL (BBPLL) as clock
  * source.
  *

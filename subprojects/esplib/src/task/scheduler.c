@@ -1,4 +1,3 @@
-#include "interrupt/interrupt_hal.h"
 #include "mem.h"
 #include "scheduler_hal.h"
 #include "task_int.h"
@@ -8,9 +7,12 @@ extern void __bootstrap_task(void *arg, void (*entry)(void *));
 _Static_assert(offsetof(Task, sp) == 12,
                "context.S requires Task.sp at offset 12");
 
-void scheduler_entry(void) {
+_Noreturn void scheduler_entry(void) {
   task_timer_start();
   task_yield();
+  for (;;) {
+    scheduler_hal_idle();
+  }
 }
 
 void scheduler_start(void) {
@@ -50,11 +52,3 @@ void scheduler_hal_stack_setup(Task *task) {
 
 void scheduler_hal_yield(void) { asm volatile("ecall" ::: "memory"); }
 void scheduler_hal_idle(void) { asm volatile("wfi" ::: "memory"); }
-
-bool scheduler_hal_irq_save_disable(void) {
-  return interrupt_global_save_disable();
-}
-
-void scheduler_hal_irq_restore(bool enabled) {
-  interrupt_global_restore(enabled);
-}

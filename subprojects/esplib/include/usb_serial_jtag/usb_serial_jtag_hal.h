@@ -29,6 +29,8 @@
  */
 #pragma once
 
+#include "cores/hp_hal.h"
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -442,3 +444,186 @@ _Static_assert(offsetof(UsbSerialJtag, date) == 0x80,
                "USB Serial/JTAG date register offset");
 _Static_assert(sizeof(UsbSerialJtag) == 0x84,
                "USB Serial/JTAG register bank size");
+
+/**
+ * @brief Gate or ungate the USB Serial/JTAG controller bus clock.
+ * @param enable True enables the APB clock. False gates it off.
+ */
+static inline void usb_serial_jtag_enable_clock(bool enable) {
+  HP_PCR->usb_device_conf.bits.usb_device_clk_en = enable;
+}
+
+/**
+ * @brief Return whether the USB Serial/JTAG bus clock is enabled.
+ * @return True when the APB clock gate is open.
+ */
+static inline bool usb_serial_jtag_clock_enabled(void) {
+  return HP_PCR->usb_device_conf.bits.usb_device_clk_en != 0;
+}
+
+/**
+ * @brief Assert and release the USB Serial/JTAG controller reset.
+ *
+ * The clock gate must be enabled before calling this function. Register
+ * contents return to reset values and any active USB connection is lost.
+ */
+static inline void usb_serial_jtag_reset(void) {
+  HP_PCR->usb_device_conf.bits.usb_device_rst_en = 1;
+  HP_PCR->usb_device_conf.bits.usb_device_rst_en = 0;
+}
+
+/**
+ * @brief Power and clock the USB Serial/JTAG memory block.
+ * @param enable True removes power-down and enables its clock.
+ */
+static inline void usb_serial_jtag_set_memory_enabled(bool enable) {
+  UsbSerialJtagMemConfReg mem = {.val = USB_SERIAL_JTAG->mem_conf.val};
+  mem.bits.usb_mem_pd = !enable;
+  mem.bits.usb_mem_clk_en = enable;
+  USB_SERIAL_JTAG->mem_conf.val = mem.val;
+}
+
+/**
+ * @brief Configure the default internal USB PHY and enable the USB pads.
+ *
+ * Selects the internal PHY and enables both USB PHY pads without changing
+ * other CONF0 fields.
+ */
+static inline void usb_serial_jtag_phy_set_defaults(void) {
+  UsbSerialJtagConf0Reg conf = {.val = USB_SERIAL_JTAG->conf0.val};
+  conf.bits.phy_sel = 0;
+  conf.bits.usb_pad_enable = 1;
+  USB_SERIAL_JTAG->conf0.val = conf.val;
+}
+
+/**
+ * @brief Enable or disable the USB PHY pads.
+ * @param enable True enables both USB pads.
+ */
+static inline void usb_serial_jtag_phy_enable_pads(bool enable) {
+  UsbSerialJtagConf0Reg conf = {.val = USB_SERIAL_JTAG->conf0.val};
+  conf.bits.usb_pad_enable = enable;
+  USB_SERIAL_JTAG->conf0.val = conf.val;
+}
+
+/**
+ * @brief Enable or disable swapping D+ and D- through CONF0.
+ * @param enable True swaps the USB pins.
+ */
+static inline void usb_serial_jtag_phy_set_pin_exchange(bool enable) {
+  UsbSerialJtagConf0Reg conf = {.val = USB_SERIAL_JTAG->conf0.val};
+  conf.bits.exchg_pins_override = 1;
+  conf.bits.exchg_pins = enable;
+  USB_SERIAL_JTAG->conf0.val = conf.val;
+}
+
+/**
+ * @brief Read the raw interrupt latch without clearing it.
+ * @return Bit mask using UsbSerialJtagIntReg bit positions.
+ */
+static inline uint32_t usb_serial_jtag_interrupt_raw(void) {
+  return USB_SERIAL_JTAG->int_raw.val;
+}
+
+/**
+ * @brief Read the enabled interrupt status without clearing it.
+ * @return Bit mask using UsbSerialJtagIntReg bit positions.
+ */
+static inline uint32_t usb_serial_jtag_interrupt_status(void) {
+  return USB_SERIAL_JTAG->int_st.val;
+}
+
+/**
+ * @brief Read the interrupt enable mask.
+ * @return Bit mask using UsbSerialJtagIntReg bit positions.
+ */
+static inline uint32_t usb_serial_jtag_interrupt_enabled(void) {
+  return USB_SERIAL_JTAG->int_ena.val;
+}
+
+/**
+ * @brief Enable selected USB Serial/JTAG interrupt sources.
+ * @param mask Bit mask using UsbSerialJtagIntReg bit positions.
+ */
+static inline void usb_serial_jtag_interrupt_enable(uint32_t mask) {
+  UsbSerialJtagIntEnaReg enabled = {.val = USB_SERIAL_JTAG->int_ena.val};
+  enabled.val |= mask;
+  USB_SERIAL_JTAG->int_ena.val = enabled.val;
+}
+
+/**
+ * @brief Disable selected USB Serial/JTAG interrupt sources.
+ * @param mask Bit mask using UsbSerialJtagIntReg bit positions.
+ */
+static inline void usb_serial_jtag_interrupt_disable(uint32_t mask) {
+  UsbSerialJtagIntEnaReg enabled = {.val = USB_SERIAL_JTAG->int_ena.val};
+  enabled.val &= ~mask;
+  USB_SERIAL_JTAG->int_ena.val = enabled.val;
+}
+
+/**
+ * @brief Acknowledge selected latched USB Serial/JTAG interrupt events.
+ * @param mask Write-one-to-clear bit mask using UsbSerialJtagIntReg bit
+ *     positions.
+ */
+static inline void usb_serial_jtag_interrupt_clear(uint32_t mask) {
+  USB_SERIAL_JTAG->int_clr.val = mask;
+}
+
+/**
+ * @brief Return whether the CDC-ACM IN FIFO can accept a byte.
+ * @return True when the IN FIFO has room.
+ */
+static inline bool usb_serial_jtag_tx_ready(void) {
+  return USB_SERIAL_JTAG->ep1_conf.bits.serial_in_ep_data_free != 0;
+}
+
+/**
+ * @brief Return whether CDC-ACM OUT data is available.
+ * @return True when at least one received byte is waiting.
+ */
+static inline bool usb_serial_jtag_rx_ready(void) {
+  return USB_SERIAL_JTAG->ep1_conf.bits.serial_out_ep_data_avail != 0;
+}
+
+/**
+ * @brief Read the current CDC-ACM OUT packet length.
+ * @return Number of bytes available in the current OUT packet, 0 through 64.
+ */
+static inline uint8_t usb_serial_jtag_rx_count(void) {
+  return (uint8_t)USB_SERIAL_JTAG->out_ep1_st.bits.rec_data_cnt;
+}
+
+/**
+ * @brief Submit the bytes currently staged in the CDC-ACM IN FIFO.
+ *
+ * Writes the WR_DONE strobe directly. A full 64-byte packet may still need a
+ * zero-length packet after the host consumes it so the host releases it.
+ */
+static inline void usb_serial_jtag_tx_submit(void) {
+  USB_SERIAL_JTAG->ep1_conf.val = USB_SERIAL_JTAG_WR_DONE;
+}
+
+/**
+ * @brief Apply staged APB configuration fields to the USB 48 MHz domain.
+ *
+ * Writes the CONFIG_UPDATE strobe. Use after changing fields that require
+ * synchronization into the USB clock domain.
+ */
+static inline void usb_serial_jtag_config_update(void) {
+  USB_SERIAL_JTAG->config_update.val = 1;
+}
+
+/**
+ * @brief Initialize the USB Serial/JTAG controller for normal use.
+ *
+ * Enables the bus clock, pulses reset, powers the controller memory, selects
+ * the internal PHY and enables the USB pads. Interrupt enables and peripheral
+ * interrupt routing are left unchanged.
+ */
+static inline void usb_serial_jtag_init(void) {
+  usb_serial_jtag_enable_clock(true);
+  usb_serial_jtag_reset();
+  usb_serial_jtag_set_memory_enabled(true);
+  usb_serial_jtag_phy_set_defaults();
+}

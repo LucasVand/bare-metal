@@ -27,6 +27,27 @@ static bool usb_serial_tx_fifo_free(void) {
   return false;
 }
 
+size_t usb_serial_write_packet(const void *data, size_t size) {
+  if (!data || size == 0 || !usb_serial_host_connected() ||
+      !usb_serial_tx_fifo_free()) {
+    return 0;
+  }
+
+  const uint8_t *bytes = data;
+  size_t packet_size = size;
+  if (packet_size > USB_SERIAL_JTAG_PACKET_SIZE) {
+    packet_size = USB_SERIAL_JTAG_PACKET_SIZE;
+  }
+
+  for (size_t i = 0; i < packet_size; ++i) {
+    USB_SERIAL_JTAG->ep1.val = bytes[i];
+  }
+  if (packet_size < USB_SERIAL_JTAG_PACKET_SIZE) {
+    USB_SERIAL_JTAG->ep1_conf.val = USB_SERIAL_JTAG_WR_DONE;
+  }
+  return packet_size;
+}
+
 size_t usb_serial_write(const void *data, size_t size) {
   if (!data || size == 0 || !usb_serial_host_connected()) {
     return 0;

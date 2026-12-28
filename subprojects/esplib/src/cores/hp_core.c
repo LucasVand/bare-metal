@@ -1,8 +1,8 @@
 #include "apm_hal.h"
 #include "cores/hp_core.h"
 #include "cores/hp_hal.h"
+#include "critical.h"
 #include "pmu_hal.h"
-#include "scheduler_hal.h"
 #include "wakeup_int.h"
 #include <stdatomic.h>
 
@@ -59,6 +59,7 @@ void hp_core_init(void) {
   // LP boots in REE2 mode. Disable reset-enabled APM filters so LP can fetch
   // from LP SRAM and reach its peripherals.
   apm_hal_disable_filters();
+  pmu_hal_init();
   hp_hal_set_clock_source_bbpll();
 }
 
@@ -92,24 +93,36 @@ static bool sleep_hp(uint32_t mode, bool remote) {
   uint32_t sys = PMU->hp_sleep_sys_ctrl.val;
   uint32_t reject = PMU->hp_reject_config.val;
   uint32_t power = PMU->hp_sleep_dig_power.val;
+  uint32_t sleep_xtal = PMU->hp_sleep_xtal.val;
   // ROM uses STORE9 bit 0 to select the deep-sleep boot path.
   bool sleep_bit = wakeup_set_rom_sleep_mode(deep);
   if (deep) {
-    PMU->hp_sleep_dig_power.val = power | PMU_HP_SLEEP_PD_MEMORY |
-                                  PMU_HP_SLEEP_PD_CPU | PMU_HP_SLEEP_PD_AON |
-                                  PMU_HP_SLEEP_PD_TOP | PMU_HP_SLEEP_PD_MODEM;
+    PMU->hp_sleep_dig_power.val =
+        PMU_HP_SLEEP_VDD_SPI_PD | PMU_HP_SLEEP_PD_MODEM |
+        PMU_HP_SLEEP_PD_CPU | PMU_HP_SLEEP_PD_AON | PMU_HP_SLEEP_PD_TOP;
     PMU->hp_sleep_sys_ctrl.val = (sys & ~PMU_HP_SLEEP_CPU_STALL) |
                                  PMU_HP_SLEEP_PAD_SELECT |
                                  PMU_HP_SLEEP_PAUSE_WDT;
+    PMU->hp_sleep_xtal.bits.xpd_xtal = 0;
   } else {
+    PMU->hp_sleep_dig_power.val = 0;
     PMU->hp_sleep_sys_ctrl.val =
         sys | PMU_HP_SLEEP_CPU_STALL | PMU_HP_SLEEP_PAUSE_WDT;
+    PMU->hp_sleep_xtal.bits.xpd_xtal = 1;
   }
   pmu_hal_hp_set_wakeup_sources(sources);
-  uint32_t active_reject = (reject & (1u << 31)) ? reject : 0;
-  pmu_hal_hp_set_reject_sources(sources | active_reject);
-  PMU->hp_int_clear.val = PMU_HP_IRQ_WAKEUP | PMU_HP_IRQ_REJECT;
+  if (deep) {
+    pmu_hal_hp_set_reject_sources(0);
+  } else {
+    uint32_t active_reject = (reject & (1u << 31)) ? reject : 0;
+    pmu_hal_hp_set_reject_sources(sources | active_reject);
+  }
+  uint32_t clear = PMU_HP_IRQ_LP_EXCEPTION | PMU_HP_IRQ_LP_TRIGGER |
+                   PMU_HP_IRQ_WAKEUP | PMU_HP_IRQ_REJECT;
+  PMU->hp_int_clear.val = clear;
   pmu_hal_hp_clear_reject_cause();
+  // The PLL is powered down in HP_SLEEP; leave the root mux on the crystal.
+  hp_hal_set_clock_source_xtal_for_sleep();
   pmu_hal_hp_request_sleep();
 
   // The PMU stalls HP until wake. Only access the queues after completion.
@@ -117,7 +130,7 @@ static bool sleep_hp(uint32_t mode, bool remote) {
   do {
     result = PMU->hp_int_raw.val;
   } while (!(result & (PMU_HP_IRQ_WAKEUP | PMU_HP_IRQ_REJECT)));
-  PMU->hp_int_clear.val = PMU_HP_IRQ_WAKEUP | PMU_HP_IRQ_REJECT;
+  PMU->hp_int_clear.val = clear;
   if (result & PMU_HP_IRQ_WAKEUP) {
     wakeup_capture_hp();
   }
@@ -126,17 +139,22 @@ static bool sleep_hp(uint32_t mode, bool remote) {
   wakeup_set_rom_sleep_mode(sleep_bit);
   PMU->hp_sleep_dig_power.val = power;
   PMU->hp_sleep_sys_ctrl.val = sys;
+  PMU->hp_sleep_xtal.val = sleep_xtal;
   PMU->hp_reject_config.val = reject;
   pmu_hal_hp_set_wakeup_sources(wake);
   pmu_hal_hp_resume_queues();
   atomic_store(&control.sleeping, 0);
+  if (!deep) {
+    hp_hal_set_clock_source_bbpll();
+  }
   return !deep && !(result & PMU_HP_IRQ_REJECT);
 }
 
 static bool enter_sleep(uint32_t mode) {
-  bool enabled = scheduler_hal_irq_save_disable();
-  bool woke = sleep_hp(mode, false);
-  scheduler_hal_irq_restore(enabled);
+  bool woke;
+  CRITICAL_SECTION_START();
+  woke = sleep_hp(mode, false);
+  CRITICAL_SECTION_END();
   return woke;
 }
 

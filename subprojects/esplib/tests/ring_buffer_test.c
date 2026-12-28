@@ -136,6 +136,51 @@ void test_ring_buffer_bytes(void) {
   TEST_ASSERT_TRUE(ring_buffer_empty(&rb));
 }
 
+void test_ring_buffer_pop_discard(void) {
+  uint32_t backing[2];
+  RingBuffer rb;
+
+  TEST_ASSERT_TRUE(ring_buffer_new(&rb, backing, sizeof(backing),
+                                   sizeof(backing[0])));
+  TEST_ASSERT_FALSE(ring_buffer_pop(&rb, NULL));
+
+  uint32_t first = 11;
+  uint32_t second = 22;
+  TEST_ASSERT_TRUE(ring_buffer_push(&rb, &first));
+  TEST_ASSERT_TRUE(ring_buffer_push(&rb, &second));
+
+  TEST_ASSERT_TRUE(ring_buffer_pop(&rb, NULL));
+  TEST_ASSERT_EQUAL(1, ring_buffer_size(&rb));
+
+  uint32_t out = 0;
+  TEST_ASSERT_TRUE(ring_buffer_pop(&rb, &out));
+  TEST_ASSERT_EQUAL_UINT32(22, out);
+  TEST_ASSERT_TRUE(ring_buffer_empty(&rb));
+}
+
+void test_ring_buffer_byte_discard(void) {
+  uint8_t backing[4];
+  RingBuffer rb;
+
+  TEST_ASSERT_TRUE(ring_buffer_new(&rb, backing, sizeof(backing), 1));
+  const uint8_t input[] = {1, 2, 3, 4};
+  TEST_ASSERT_EQUAL(4, ring_buffer_byte_write(&rb, input, sizeof(input)));
+
+  TEST_ASSERT_EQUAL(2, ring_buffer_byte_read(&rb, NULL, 2));
+  TEST_ASSERT_EQUAL(2, ring_buffer_size(&rb));
+
+  uint8_t out[2];
+  TEST_ASSERT_EQUAL(2, ring_buffer_byte_read(&rb, out, sizeof(out)));
+  TEST_ASSERT_EQUAL_UINT8(3, out[0]);
+  TEST_ASSERT_EQUAL_UINT8(4, out[1]);
+  TEST_ASSERT_TRUE(ring_buffer_empty(&rb));
+
+  TEST_ASSERT_EQUAL(4, ring_buffer_byte_write(&rb, input, sizeof(input)));
+  TEST_ASSERT_EQUAL(4, ring_buffer_byte_read(&rb, NULL, 4));
+  TEST_ASSERT_TRUE(ring_buffer_empty(&rb));
+  TEST_ASSERT_EQUAL(0, ring_buffer_byte_read(&rb, NULL, 1));
+}
+
 void test_ring_buffer_byte_partial(void) {
   uint32_t backing[4];
   RingBuffer rb;

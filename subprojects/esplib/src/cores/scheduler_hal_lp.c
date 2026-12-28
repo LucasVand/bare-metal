@@ -1,15 +1,16 @@
 #include "cores/lp_hal.h"
+#include "critical.h"
 #include "rtc_timer.h"
 #include "scheduler_hal.h"
 
 extern const uint32_t lp_scheduler_vectors[];
 
 void scheduler_hal_init(void) {
-  bool enabled = scheduler_hal_irq_save_disable();
+  CRITICAL_SECTION_START();
   lp_hal_set_vector_table((uintptr_t)lp_scheduler_vectors);
   rtc_timer_init(RTC_TIMER_LP);
   asm volatile("csrs mie, %0" ::"r"(1u << LP_EXTERNAL_IRQ) : "memory");
-  scheduler_hal_irq_restore(enabled);
+  CRITICAL_SECTION_END();
 }
 
 uint64_t scheduler_hal_now(void) { return rtc_timer_now(); }

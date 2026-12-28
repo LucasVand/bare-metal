@@ -1,59 +1,54 @@
-#include "cores.h"
-#include "cores/hp_core.h"
-#include "cores/lp_core.h"
+
+
+#include "gpio.h"
 #include "gpio/gpio_config.h"
+#include "gpio/gpio_hal.h"
 #include "gpio/gpio_pin_mask.h"
-#include "gpio_lp.h"
+#include "interrupt.h"
 #include "stdio.h"
+#include "systimer.h"
 #include "task.h"
-#include <stdint.h>
 
-LPSHARED _Atomic int counter;
+int count = 0;
+int last_time = 0;
+void isr(void *arg) {
 
-void main(void) {
-  PRINTLN("hp core start counter: %d", lp_core_is_running());
-
-  if (!lp_core_init()) {
-    PRINTLN("Failed to init lp core");
+  gpio_interrupt_clear(GPIO_MASK_0);
+  if (systimer_now() - last_time < systimer_ticks_to_ms(30)) {
     return;
   }
-  if (hp_core_get_wakeup_cause() == HP_WAKE_NONE) {
-    counter = 0;
-  }
+  gpio_toggle_level(GPIO_MASK_1);
 
-  usb_serial_console_flush_blocking();
+  count++;
+}
 
-  if (!lp_core_start()) {
-    PRINTLN("failed to start lp core");
+void main() {
+
+  PRINTLN("please work and print");
+  gpio_pin_mode(GPIO_MASK_1, GPIO_MODE_OUTPUT);
+  GpioConfig g = (GpioConfig){.pin_mask = GPIO_MASK_0,
+                              .mode = GPIO_MODE_INPUT,
+                              .pull = GPIO_PULL_DOWN,
+                              .interrupt = GPIO_INTERRUPT_RISING,
+                              .input_filter = true};
+
+  if (!gpio_configure(&g)) {
+    PRINTLN("register failed, gpio0");
     return;
   }
 
-  if (hp_core_get_wakeup_cause() == HP_WAKE_NONE) {
-    PRINTLN("hp stopping");
-    if (!hp_core_stop()) {
-      PRINTLN("hp stopping failed");
-    }
+  IRQConfigIsr c = {
+      .line = 10,
+      .irq_priority = 10,
+      .source = INTERRUPT_SOURCE_GPIO,
+      .trigger = INTERRUPT_LEVEL,
+      .isr = isr,
+  };
+  if (!irq_register_isr(&c)) {
+    PRINTLN("register isr failed");
+    return;
   }
 
-  while (1) {
-    PRINTLN("hp core loop counter: %d, running: %d", counter,
-            lp_core_is_running());
-
-    task_delay_ms(1000);
-  }
-}
-
-void hp_wake_task(void *arg) {
-  task_delay_ms(5000);
-  hp_core_start();
-}
-
-void lp_main() {
-  task_create(hp_wake_task, NULL, 10);
-  gpio_lp_pin_mode(GPIO_MASK_1, GPIO_MODE_OUTPUT);
-  while (true) {
-    counter += 1;
-    gpio_lp_toggle_level(GPIO_MASK_1);
-    task_delay_ms(500);
-  }
+  gpio_interrupt_enable(GPIO_MASK_0, true);
+  PRINTLN("all registered");
 }

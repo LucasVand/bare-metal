@@ -1,7 +1,7 @@
 #include "heap.h"
 #include "alloc.h"
 #include "collections.h"
-#include "scheduler_hal.h"
+#include "critical.h"
 #include "task.h"
 #include "task_cross_core.h"
 #include "task_int.h"
@@ -27,19 +27,19 @@ bool task_cancel(TaskHandle handle) {
         (TaskCommand){.type = TASK_CMD_DELETE, .handle = handle});
   }
 
-  bool enabled = scheduler_hal_irq_save_disable();
+  bool cancelled = false;
+  CRITICAL_SECTION_START();
 
   Task *task = task_int_unregister(handle);
-  if (!task) {
-    scheduler_hal_irq_restore(enabled);
-    return false;
+  if (task) {
+    task->status = CANCELLED;
+    dll_remove(&task->event_link);
+    dll_remove(&task->link);
+    dll_push(&task_deleted_queue_head, &task->link);
+    cancelled = true;
   }
-  task->status = CANCELLED;
-  dll_remove(&task->event_link);
-  dll_remove(&task->link);
-  dll_push(&task_deleted_queue_head, &task->link);
-  scheduler_hal_irq_restore(enabled);
-  return true;
+  CRITICAL_SECTION_END();
+  return cancelled;
 }
 
 static void task_int_free(Task *task) {

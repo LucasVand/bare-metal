@@ -1,5 +1,5 @@
 #include "collections.h"
-#include "interrupt/interrupt_hal.h"
+#include "critical.h"
 #include "sync.h"
 #include "task.h"
 #include "task_int.h"
@@ -28,16 +28,14 @@ bool mutex_take_try(Mutex *mut, void **out) {
   return mutex_take_timeout(mut, out, 0);
 }
 bool mutex_take_timeout(Mutex *mut, void **out, uint64_t timeout) {
-  bool enabled = interrupt_global_save_disable();
+  bool taken = true;
+  CRITICAL_SECTION_START();
 
   if (!mutex_is_locked(mut) || mut->held == task_current_get()) {
     mutex_lock(mut);
+  } else if (timeout == 0) {
+    taken = false;
   } else {
-    if (timeout == 0) {
-      interrupt_global_restore(enabled);
-      return false;
-    }
-
     Task *current_task = task_int_current;
     current_task->status = WAITING;
     dll_push_sorted(&mut->waiting_queue, &current_task->event_link,
@@ -50,52 +48,48 @@ bool mutex_take_timeout(Mutex *mut, void **out, uint64_t timeout) {
     }
 
     dll_remove(&current_task->link);
-    if (current_task->wait_timed_out) {
-      interrupt_global_restore(enabled);
-      return false;
-    }
+    taken = !current_task->wait_timed_out;
   }
 
-  if (out) {
+  if (taken && out) {
     *out = mut->data;
   }
-  interrupt_global_restore(enabled);
-  return true;
+  CRITICAL_SECTION_END();
+  return taken;
 }
 
 static Task *mutex_next_task(Mutex *mut) {
   return dll_pop_Task_event_link(&mut->waiting_queue);
 }
 bool mutex_release(Mutex *mut) {
-  bool enabled = interrupt_global_save_disable();
+  bool released = false;
+  CRITICAL_SECTION_START();
 
-  if (mut->held != task_current_get()) {
-    interrupt_global_restore(enabled);
-    return false;
-  }
+  if (mut->held == task_current_get()) {
+    released = true;
+    mut->held_count -= 1;
+    if (mut->held_count == 0) {
+      if (!dll_is_empty(&mut->waiting_queue)) {
+        Task *next = mutex_next_task(mut);
 
-  mut->held_count -= 1;
-  if (mut->held_count == 0) {
-    if (!dll_is_empty(&mut->waiting_queue)) {
-      Task *next = mutex_next_task(mut);
+        mut->held = next->handle;
+        mut->held_count = 1;
 
-      mut->held = next->handle;
-      mut->held_count = 1;
+        next->status = READY;
+        next->wait_timed_out = false;
 
-      next->status = READY;
-      next->wait_timed_out = false;
+        dll_remove(&next->link);
+        task_int_ready_queue_push(next);
 
-      dll_remove(&next->link);
-      task_int_ready_queue_push(next);
-
-    } else {
-      mut->held = TASK_HANDLE_INVALID;
-      mut->held_count = 0;
+      } else {
+        mut->held = TASK_HANDLE_INVALID;
+        mut->held_count = 0;
+      }
     }
   }
 
-  interrupt_global_restore(enabled);
-  return true;
+  CRITICAL_SECTION_END();
+  return released;
 }
 
 bool mutex_is_locked(const Mutex *mut) { return mut->held != TASK_HANDLE_INVALID; }

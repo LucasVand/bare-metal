@@ -1,5 +1,5 @@
+#include "critical.h"
 #include "gpio.h"
-#include "interrupt/interrupt_hal.h"
 
 enum {
   MODE_INPUT_BIT = GPIO_MODE_INPUT,
@@ -37,7 +37,7 @@ bool gpio_configure(const GpioConfig *config) {
       .open_drain = (config->mode & MODE_OPEN_DRAIN_BIT) != 0,
   };
 
-  bool enabled = interrupt_global_save_disable();
+  CRITICAL_SECTION_START();
   gpio_hal_output_enable(pins, false);
   if (output) {
     gpio_hal_write(pins, config->initial_level);
@@ -67,7 +67,7 @@ bool gpio_configure(const GpioConfig *config) {
       gpio_hal_configure_interrupt(pin, config->interrupt, GPIO_IRQ_ROUTE_CPU);
     }
   }
-  interrupt_global_restore(enabled);
+  CRITICAL_SECTION_END();
   return true;
 }
 
@@ -91,7 +91,7 @@ bool gpio_toggle_level(GpioPinMask pin_mask) {
   if (!pins_valid(pin_mask)) {
     return false;
   }
-  bool enabled = interrupt_global_save_disable();
+  CRITICAL_SECTION_START();
   uint32_t high = gpio_hal_read_output_latch() & pin_mask;
   if (high) {
     gpio_hal_write(high, false);
@@ -99,7 +99,7 @@ bool gpio_toggle_level(GpioPinMask pin_mask) {
   if (high != pin_mask) {
     gpio_hal_write(pin_mask ^ high, true);
   }
-  interrupt_global_restore(enabled);
+  CRITICAL_SECTION_END();
   return true;
 }
 

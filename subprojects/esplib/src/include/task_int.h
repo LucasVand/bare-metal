@@ -48,12 +48,9 @@ DLL_DEFINE_NODE_OPERATION(pop, Task, link)
 DLL_DEFINE_NODE_OPERATION(peek, Task, event_link)
 DLL_DEFINE_NODE_OPERATION(pop, Task, event_link)
 
-enum {
-  TASK_PREEMPTIVE_TIME_SLICE_DURATION_MS = 10
-};
+enum { TASK_PREEMPTIVE_TIME_SLICE_DURATION_MS = 10 };
 
-// HP exits after the last task. LP idles to accept cross-core work.
-void scheduler_entry();
+_Noreturn void scheduler_entry(void);
 
 void scheduler_start();
 

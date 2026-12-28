@@ -25,6 +25,7 @@
 #include "cores/hp_core.h"
 #include "cores/lp_core.h"
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifndef PMU_BASE
@@ -42,8 +43,8 @@ typedef union {
     uint32_t vdd_spi_pd_en : 1;
     /** [22] Enable deep sleep for HP SRAM. */
     uint32_t hp_mem_dslp : 1;
-    /** [26:23] Reserved. */
-    uint32_t reserved_23_26 : 4;
+    /** [26:23] Power down each HP SRAM bank group. */
+    uint32_t pd_hp_mem : 4;
     /** [27] Power down the modem domain. */
     uint32_t pd_modem : 1;
     /** [28] Reserved. */
@@ -293,14 +294,147 @@ typedef PmuHpSleepSysCtrlReg PmuHpSysCtrlReg;
 typedef union {
   uint32_t val;
   struct {
-    /** [29:0] Reserved. */
-    uint32_t reserved_0 : 30;
+    /** [25:0] Reserved. */
+    uint32_t reserved_0 : 26;
+    /** [26] Isolate the analog I2C bus in this PMU state. */
+    uint32_t i2c_iso_en : 1;
+    /** [27] Retain the analog I2C bus state in this PMU state. */
+    uint32_t i2c_retention : 1;
+    /** [28] Power the analog I2C bus in this PMU state. */
+    uint32_t xpd_bb_i2c : 1;
+    /** [29] Power the PLL analog I2C controls in this PMU state. */
+    uint32_t xpd_bbpll_i2c : 1;
     /** [30] Enable the system PLL in this PMU state. */
     uint32_t xpd_bbpll : 1;
     /** [31] Reserved. */
     uint32_t reserved_31 : 1;
   } bits;
 } PmuHpCkPowerReg;
+
+/** HP bias and power-sense control register. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [24:0] Reserved. */
+    uint32_t reserved_0 : 25;
+    /** [25] Enable the analog bias in this PMU state. */
+    uint32_t xpd_bias : 1;
+    /** [29:26] Analog debug attenuation setting. */
+    uint32_t dbg_atten : 4;
+    /** [30] Disable the current source in this PMU state. */
+    uint32_t pd_cur : 1;
+    /** [31] Enable low-power bias mode in this PMU state. */
+    uint32_t bias_sleep : 1;
+  } bits;
+} PmuHpBiasReg;
+
+/** HP modem clock-gating selection register. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [29:0] Reserved. */
+    uint32_t reserved_0 : 30;
+    /** [31:30] Clock-gating selection code for the active/modem/sleep state. */
+    uint32_t code : 2;
+  } bits;
+} PmuHpIcgModemReg;
+
+/** Sleep wakeup minimum-time and protection selection register at 0x12c. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [7:0] Minimum LP sleep duration in slow clock cycles. */
+    uint32_t lp_min_slp_val : 8;
+    /** [15:8] Minimum HP sleep duration in slow clock cycles. */
+    uint32_t hp_min_slp_val : 8;
+    /** [17:16] Sleep protection mode selection. */
+    uint32_t sleep_prt_sel : 2;
+    /** [31:18] Reserved. */
+    uint32_t reserved_18 : 14;
+  } bits;
+} PmuSlpWakeupCntl3Reg;
+
+/** Sleep wakeup analog and modem wait targets at 0x134. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [19:0] Modem wakeup wait target in fast clock cycles. */
+    uint32_t modem_wait_target : 20;
+    /** [23:20] Reserved. */
+    uint32_t reserved_20 : 4;
+    /** [31:24] LP analog wait target in slow clock cycles. */
+    uint32_t lp_ana_wait_target : 8;
+  } bits;
+} PmuSlpWakeupCntl5Reg;
+
+/** Sleep wakeup HP analog wait target at 0x13c. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [15:0] Reserved. */
+    uint32_t reserved_0 : 16;
+    /** [31:16] HP analog wait target in fast clock cycles. */
+    uint32_t ana_wait_target : 16;
+  } bits;
+} PmuSlpWakeupCntl7Reg;
+
+/** HP digital power sequencing timers at 0xec. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [4:0] Reserved. */
+    uint32_t reserved_0 : 5;
+    /** [13:5] Power-down wait in fast clock cycles. */
+    uint32_t powerdown_timer : 9;
+    /** [22:14] Power-up wait in fast clock cycles. */
+    uint32_t powerup_timer : 9;
+    /** [31:23] Supply-stable wait in fast clock cycles. */
+    uint32_t wait_timer : 9;
+  } bits;
+} PmuPowerWaitTimer0Reg;
+
+/** LP digital power sequencing timers at 0xf0. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [8:0] Reserved. */
+    uint32_t reserved_0 : 9;
+    /** [15:9] Power-down wait in fast clock cycles. */
+    uint32_t powerdown_timer : 7;
+    /** [22:16] Power-up wait in fast clock cycles. */
+    uint32_t powerup_timer : 7;
+    /** [31:23] Supply-stable wait in fast clock cycles. */
+    uint32_t wait_timer : 9;
+  } bits;
+} PmuPowerWaitTimer1Reg;
+
+/** Clock-switch update strobe at 0xd0. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [27:0] Reserved. */
+    uint32_t reserved_0 : 28;
+    /** [28] Write one to update the digital ICG switch selection; WT. */
+    uint32_t update_dig_icg_switch : 1;
+    /** [29] Tie the ICG sleep select low; WT. */
+    uint32_t tie_low_icg_slp_sel : 1;
+    /** [30] Tie the ICG sleep select high; WT. */
+    uint32_t tie_high_icg_slp_sel : 1;
+    /** [31] Write one to update the digital system clock selection; WT. */
+    uint32_t update_dig_sysclk_sel : 1;
+  } bits;
+} PmuImmSleepSysclkReg;
+
+/** Modem clock-gating update strobe at 0xdc. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [30:0] Reserved. */
+    uint32_t reserved_0 : 31;
+    /** [31] Write one to update the modem clock-gating code; WT. */
+    uint32_t update_dig_icg_modem_en : 1;
+  } bits;
+} PmuImmIcgUpdateReg;
 
 /** HP backup configuration register. */
 typedef union {
@@ -317,16 +451,16 @@ typedef union {
   struct {
     /** [25:0] Reserved. */
     uint32_t reserved_0 : 26;
-    /** [26] Enable HP_ROOT_CLK. */
+    /** [26] Select the divided root clock. */
+    uint32_t dig_sysclk_nodiv : 1;
+    /** [27] Enable HP_ROOT_CLK in this PMU state. */
     uint32_t icg_sys_clock_en : 1;
-    /** [27] Allow PMU control of the clock source in sleep. */
+    /** [28] Allow PMU control of the clock source in this PMU state. */
     uint32_t sys_clk_slp_sel : 1;
-    /** [28] Allow PMU control of clock gating in sleep. */
+    /** [29] Allow PMU control of clock gating in this PMU state. */
     uint32_t icg_slp_sel : 1;
-    /** [30:29] HP_ROOT_CLK source selection. */
+    /** [31:30] HP_ROOT_CLK source selection. */
     uint32_t dig_sys_clk_sel : 2;
-    /** [31] Reserved. */
-    uint32_t reserved_31 : 1;
   } bits;
 } PmuHpSysClkReg;
 
@@ -362,16 +496,49 @@ typedef union {
 typedef union {
   uint32_t val;
   struct {
-    /** [28:0] Reserved. */
-    uint32_t reserved_0 : 29;
-    /** [29] Power up the XTAL32K clock analog source. */
+    /** [27:0] Reserved. */
+    uint32_t reserved_0 : 28;
+    /** [28] Power up the XTAL32K clock analog source. */
     uint32_t xpd_xtal32k : 1;
+    /** [29] Power up the RC32K clock analog source. */
+    uint32_t xpd_rc32k : 1;
     /** [30] Power up the RC_FAST clock analog source. */
     uint32_t xpd_fosc_clk : 1;
-    /** [31] Reserved. */
-    uint32_t reserved_31 : 1;
+    /** [31] Power down the selected slow clock oscillator. */
+    uint32_t pd_osc_clk : 1;
   } bits;
 } PmuHpLpCkPowerReg;
+
+/** LP regulator control register. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [20:0] Reserved. */
+    uint32_t reserved_0 : 21;
+    /** [21] Power the sleeping LP regulator in LP_SLEEP. */
+    uint32_t slp_xpd : 1;
+    /** [22] Enable the LP regulator. */
+    uint32_t xpd : 1;
+    /** [26:23] Sleeping LP regulator bias code. */
+    uint32_t slp_dbias : 4;
+    /** [31:27] Active LP regulator bias code. */
+    uint32_t dbias : 5;
+  } bits;
+} PmuLpRegulatorReg;
+
+/** LP regulator drive-strength register. */
+typedef union {
+  uint32_t val;
+  struct {
+    /** [27:0] Reserved. */
+    uint32_t reserved_0 : 28;
+    /** [31:28] LP regulator driver bar setting. */
+    uint32_t drv_b : 4;
+  } bits;
+} PmuLpRegulator1Reg;
+
+/** LP bias control register. */
+typedef PmuHpBiasReg PmuLpBiasReg;
 
 /** LP XTAL control register. */
 typedef PmuHpXtalReg PmuLpXtalReg;
@@ -416,14 +583,14 @@ typedef struct {
   PmuHpIcgReg hp_active_icg_hp_func; // 0x004
   /** HP active peripheral APB clock gate; offset 0x008 (R/W). */
   PmuHpIcgReg hp_active_icg_hp_apb; // 0x008
-  /** Address gap. Leave untouched. */
-  uint32_t reserved_0c; // 0x00c
+  /** HP active modem clock-gating code register; offset 0x00c (R/W). */
+  PmuHpIcgModemReg hp_active_icg_modem; // 0x00c
   /** HP active system control register; offset 0x010 (R/W). */
   PmuHpSysCtrlReg hp_active_hp_sys_cntl; // 0x010
   /** HP active clock power register; offset 0x014 (R/W). */
   PmuHpCkPowerReg hp_active_hp_ck_power; // 0x014
-  /** Address gap. Leave untouched. */
-  uint32_t reserved_18; // 0x018
+  /** HP active bias control register; offset 0x018 (R/W). */
+  PmuHpBiasReg hp_active_bias; // 0x018
   /** HP active backup configuration register; offset 0x01c (R/W). */
   PmuHpBackupReg hp_active_backup; // 0x01c
   /** HP active backup clock gate; offset 0x020 (R/W). */
@@ -468,14 +635,14 @@ typedef struct {
   PmuHpIcgReg hp_sleep_icg_hp_func; // 0x06c
   /** HP sleep peripheral APB clock gate; offset 0x070 (R/W). */
   PmuHpIcgReg hp_sleep_icg_hp_apb; // 0x070
-  /** Address gap. Leave untouched. */
-  uint32_t reserved_074; // 0x074
+  /** HP sleep modem clock-gating code register; offset 0x074 (R/W). */
+  PmuHpIcgModemReg hp_sleep_icg_modem; // 0x074
   /** System control register in HP sleep; offset 0x078. */
   PmuHpSleepSysCtrlReg hp_sleep_sys_ctrl; // 0x078
   /** HP sleep clock power register; offset 0x07c (R/W). */
   PmuHpCkPowerReg hp_sleep_hp_ck_power; // 0x07c
-  /** Address gap. Leave untouched. */
-  uint32_t reserved_080; // 0x080
+  /** HP sleep bias control register; offset 0x080 (R/W). */
+  PmuHpBiasReg hp_sleep_bias; // 0x080
   /** HP sleep backup configuration register; offset 0x084 (R/W). */
   PmuHpBackupReg hp_sleep_backup; // 0x084
   /** HP sleep backup clock gate; offset 0x088 (R/W). */
@@ -488,50 +655,50 @@ typedef struct {
   uint32_t reserved_094; // 0x094
   /** HP sleep XTAL control register; offset 0x098 (R/W). */
   PmuHpXtalReg hp_sleep_xtal; // 0x098
-  /** Address gap. Leave untouched. */
-  uint32_t reserved_09c; // 0x09c
-  /** Address gap. Leave untouched. */
-  uint32_t reserved_0a0; // 0x0a0
-  /** Address gap. Leave untouched. */
-  uint32_t reserved_0a4; // 0x0a4
+  /** LP active regulator control register; offset 0x09c (R/W). */
+  PmuLpRegulatorReg lp_active_regulator0; // 0x09c
+  /** LP active regulator drive setting; offset 0x0a0 (R/W). */
+  PmuLpRegulator1Reg lp_active_regulator1; // 0x0a0
+  /** LP active XTAL control register; offset 0x0a4 (R/W). */
+  PmuLpXtalReg lp_active_xtal; // 0x0a4
   /** LP system digital power domains in HP sleep; offset 0x0a8. */
   PmuLpSleepDigPowerReg lp_sleep_dig_power; // 0x0a8
   /** HP sleep LP clock power register; offset 0x0ac (R/W). */
   PmuHpLpCkPowerReg hp_sleep_lp_ck_power; // 0x0ac
-  /** Address gap. Leave untouched. */
-  uint32_t reserved_0b0; // 0x0b0
-  /** Address gap. Leave untouched. */
-  uint32_t reserved_0b4; // 0x0b4
-  /** Address gap. Leave untouched. */
-  uint32_t reserved_0b8; // 0x0b8
+  /** LP sleep bias reserve register; offset 0x0b0 (WT). */
+  uint32_t lp_sleep_bias_reserve; // 0x0b0
+  /** LP sleep regulator control register; offset 0x0b4 (R/W). */
+  PmuLpRegulatorReg lp_sleep_lp_regulator0; // 0x0b4
+  /** LP sleep regulator drive setting; offset 0x0b8 (R/W). */
+  PmuLpRegulator1Reg lp_sleep_lp_regulator1; // 0x0b8
   /** LP sleep XTAL control register; offset 0x0bc (R/W). */
   PmuLpXtalReg lp_sleep_xtal; // 0x0bc
-  /** LP sleep digital power register; offset 0x0c0 (R/W). */
+  /** LP digital power register in LP sleep; offset 0x0c0 (R/W). */
   PmuLpSleepDigPowerReg lp_sleep_lp_dig_power; // 0x0c0
-  /** LP sleep LP clock power register; offset 0x0c4 (R/W). */
+  /** LP clock power register in LP sleep; offset 0x0c4 (R/W). */
   PmuLpCkPowerReg lp_sleep_lp_ck_power; // 0x0c4
-  /** Address gap. Leave untouched. */
-  uint32_t reserved_0c8; // 0x0c8
-  /** Address gap. Leave untouched. */
-  uint32_t reserved_0cc; // 0x0cc
-  /** Address gap. Leave untouched. */
-  uint32_t reserved_0d0; // 0x0d0
-  /** Address gap. Leave untouched. */
-  uint32_t reserved_0d4; // 0x0d4
-  /** Address gap. Leave untouched. */
-  uint32_t reserved_0d8; // 0x0d8
-  /** Address gap. Leave untouched. */
-  uint32_t reserved_0dc; // 0x0dc
-  /** Address gap. Leave untouched. */
-  uint32_t reserved_0e0; // 0x0e0
+  /** LP sleep bias control register; offset 0x0c8 (R/W). */
+  PmuLpBiasReg lp_sleep_bias; // 0x0c8
+  /** Immediate clock power override register; offset 0x0cc (WT). */
+  uint32_t imm_hp_ck_power; // 0x0cc
+  /** Immediate sleep clock selection update register; offset 0x0d0 (WT). */
+  PmuImmSleepSysclkReg imm_sleep_sysclk; // 0x0d0
+  /** Immediate HP function clock-gate update register; offset 0x0d4 (WT). */
+  uint32_t imm_hp_func_icg; // 0x0d4
+  /** Immediate HP APB clock-gate update register; offset 0x0d8 (WT). */
+  uint32_t imm_hp_apb_icg; // 0x0d8
+  /** Immediate modem clock-gating update register; offset 0x0dc (WT). */
+  PmuImmIcgUpdateReg imm_modem_icg; // 0x0dc
+  /** Immediate LP clock override register; offset 0x0e0 (WT). */
+  uint32_t imm_lp_icg; // 0x0e0
   /** Hold signal configuration register; offset 0x0e4 (WT). */
   PmuImmPadHoldAllReg imm_pad_hold_all; // 0x0e4
   /** Address gap. Leave untouched. */
   uint32_t reserved_0e8; // 0x0e8
-  /** Address gap. Leave untouched. */
-  uint32_t reserved_0ec; // 0x0ec
-  /** Address gap. Leave untouched. */
-  uint32_t reserved_0f0; // 0x0f0
+  /** HP digital power sequencing timers; offset 0x0ec (R/W). */
+  PmuPowerWaitTimer0Reg power_wait_timer0; // 0x0ec
+  /** LP digital power sequencing timers; offset 0x0f0 (R/W). */
+  PmuPowerWaitTimer1Reg power_wait_timer1; // 0x0f0
   /** Address gap. Leave untouched. */
   uint32_t reserved_0f4; // 0x0f4
   /** Address gap. Leave untouched. */
@@ -560,12 +727,16 @@ typedef struct {
   PmuSlpWakeupCntl1Reg hp_reject_config; // 0x124
   /** Wake up source enable register; offset 0x128 (R/W). */
   PmuSlpWakeupCntl2Reg hp_wakeup_sources; // 0x128
-  /** Address gap. Leave untouched. */
-  uint32_t reserved5[1]; // 0x12c
+  /** Sleep minimum-time and protection register; offset 0x12c (R/W). */
+  PmuSlpWakeupCntl3Reg slp_wakeup_cntl3; // 0x12c
   /** Sleep reject cause clear register; offset 0x130 (WT). */
   PmuSlpWakeupCntl4Reg slp_wakeup_cntl4; // 0x130
+  /** Sleep wakeup analog and modem wait targets; offset 0x134 (R/W). */
+  PmuSlpWakeupCntl5Reg slp_wakeup_cntl5; // 0x134
   /** Address gap. Leave untouched. */
-  uint32_t reserved6[3]; // 0x134-0x13c
+  uint32_t reserved_138; // 0x138
+  /** Sleep wakeup HP analog wait target; offset 0x13c (R/W). */
+  PmuSlpWakeupCntl7Reg slp_wakeup_cntl7; // 0x13c
   /** Wake up cause register; offset 0x140 (RO). */
   const PmuSlpWakeupStatus0Reg hp_wakeup_cause; // 0x140
   /** Reset reject cause register; offset 0x144 (RO). */
@@ -602,6 +773,37 @@ typedef struct {
 
 /** Volatile PMU register bank. */
 #define PMU ((volatile Pmu *)PMU_BASE)
+
+_Static_assert(offsetof(Pmu, hp_active_icg_modem) == 0x00c,
+               "HP active modem gate offset");
+_Static_assert(offsetof(Pmu, hp_active_bias) == 0x018, "HP active bias offset");
+_Static_assert(offsetof(Pmu, hp_active_sysclk) == 0x024,
+               "HP active sysclk offset");
+_Static_assert(offsetof(Pmu, hp_sleep_icg_modem) == 0x074,
+               "HP sleep modem gate offset");
+_Static_assert(offsetof(Pmu, hp_sleep_bias) == 0x080, "HP sleep bias offset");
+_Static_assert(offsetof(Pmu, hp_sleep_sysclk) == 0x08c,
+               "HP sleep sysclk offset");
+_Static_assert(offsetof(Pmu, lp_active_regulator0) == 0x09c,
+               "LP active regulator offset");
+_Static_assert(offsetof(Pmu, lp_sleep_lp_regulator0) == 0x0b4,
+               "LP sleep regulator offset");
+_Static_assert(offsetof(Pmu, lp_sleep_bias) == 0x0c8, "LP sleep bias offset");
+_Static_assert(offsetof(Pmu, imm_sleep_sysclk) == 0x0d0,
+               "Immediate sleep sysclk offset");
+_Static_assert(offsetof(Pmu, imm_modem_icg) == 0x0dc,
+               "Immediate modem gate offset");
+_Static_assert(offsetof(Pmu, power_wait_timer0) == 0x0ec,
+               "HP power timer offset");
+_Static_assert(offsetof(Pmu, slp_wakeup_cntl3) == 0x12c,
+               "Sleep minimum-time offset");
+_Static_assert(offsetof(Pmu, slp_wakeup_cntl5) == 0x134,
+               "Sleep wait target offset");
+_Static_assert(offsetof(Pmu, slp_wakeup_cntl7) == 0x13c,
+               "HP analog wait target offset");
+_Static_assert(offsetof(Pmu, hp_lp_cpu_comm) == 0x184,
+               "HP/LP software trigger offset");
+_Static_assert(sizeof(Pmu) == 0x400, "PMU register bank size");
 
 /**
  * HAL tests bit 0 for LP wait state. Reserved in this register layout, so a
@@ -898,6 +1100,18 @@ static inline void pmu_hal_hp_clear_reject_cause(void) {
 }
 
 /**
+ * @brief Initialize PMU mode state and sleep timing for HP light and deep
+ * sleep.
+ *
+ * HP only, and must run before the first sleep request. Programs usable HP
+ * active and sleep clock, power and bias settings, keeps the LP domain clocks
+ * available while HP sleeps, and loads the analog, digital and clock
+ * stabilization times used by the PMU wake sequencer. Call again after every
+ * reset; resets restore PMU registers to modes that cannot wake on silicon.
+ */
+void pmu_hal_init(void);
+
+/**
  * @brief HP only. Configure power, retention, wake and rejection first.
  * Suspend cross-core queues, wait for outstanding LP access and issue the
  * sleep request. Restore queues after rejection or retained wake.
@@ -921,11 +1135,15 @@ void pmu_hal_hp_resume_queues(void);
  * pad settings. Zero keeps normal settings.
  */
 #define PMU_HP_SLEEP_PAD_SELECT (1u << 27)
+/** Set to power down external flash power during HP sleep. */
+#define PMU_HP_SLEEP_VDD_SPI_PD (1u << 21)
+/** Set to put HP SRAM into deep-sleep retention mode. */
+#define PMU_HP_SLEEP_HP_MEM_DSLP (1u << 22)
 /**
- * Layout warning. This mask covers reserved bits 26 through 23. The HP SRAM
- * deep-sleep control is bit 22. Do not infer SRAM retention from this mask.
+ * Power-down bits for the four HP SRAM bank groups. The groups are controlled
+ * by the peripheral domain unless the corresponding mask bits keep them up.
  */
-#define PMU_HP_SLEEP_PD_MEMORY (15u << 23)
+#define PMU_HP_SLEEP_PD_HP_MEM (15u << 23)
 /** Set to power down the modem domain during HP sleep. */
 #define PMU_HP_SLEEP_PD_MODEM (1u << 27)
 /**

@@ -1,4 +1,5 @@
 #include "stdio.h"
+#include "usb_serial_console.h"
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>

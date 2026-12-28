@@ -1,6 +1,6 @@
 #include "cores/lp_core.h"
 #include "cores/lp_hal.h"
-#include "interrupt/interrupt_hal.h"
+#include "critical.h"
 #include "lp_core_int.h"
 #include "mem.h"
 #include "rtc_timer.h"
@@ -55,8 +55,8 @@ void lp_core_restore_boot_state(void) {
   uint32_t state = __lp_control.state;
   bool ack_valid = lp_control_ack_epoch_matches();
 
-  if (deep_wake && magic == LP_CONTROL_MAGIC &&
-      version == LP_CONTROL_VERSION && epoch != 0 && state <= LP_STATE_FAILED &&
+  if (deep_wake && magic == LP_CONTROL_MAGIC && version == LP_CONTROL_VERSION &&
+      epoch != 0 && state <= LP_STATE_FAILED &&
       (state == LP_STATE_UNINIT || ack_valid)) {
     return;
   }
@@ -178,7 +178,7 @@ bool lp_core_sleep(void) {
 
 // Only use when there is no live LP scheduler to process a request.
 static void reset_inactive_lp(void) {
-  bool enabled = interrupt_global_save_disable();
+  CRITICAL_SECTION_START();
   task_cross_core_suspend();
   request_sleep();
   task_cross_core_clear_lp();
@@ -187,7 +187,7 @@ static void reset_inactive_lp(void) {
   lp_write_ack(LP_ACK_NONE);
   lp_set_state(LP_STATE_UNINIT);
   task_cross_core_resume();
-  interrupt_global_restore(enabled);
+  CRITICAL_SECTION_END();
 }
 
 void lp_core_stop(void) {
@@ -229,6 +229,12 @@ bool lp_core_init(void) {
   }
 
   reset_inactive_lp();
+  // Reset selects the crystal divided by two for LP_FAST_CLK. Use RC_FAST
+  // instead so LP keeps running when HP deep sleep powers down the crystal.
+  LpClkRstClkConfReg lp_clock = {.val = LP_CLKRST->clk_conf.val};
+  lp_clock.bits.fast_clk_sel = 0;
+  LP_CLKRST->clk_conf.val = lp_clock.val;
+
   lp_hal_select_lp_sram_clock();
   uint64_t start = systimer_now();
   while (!lp_hal_lp_sram_clock_ready()) {

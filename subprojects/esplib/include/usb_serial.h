@@ -58,6 +58,27 @@ bool usb_serial_host_connected(void);
 size_t usb_serial_write(const void *data, size_t size);
 
 /**
+ * @brief Write at most one CDC-ACM packet to the serial port.
+ *
+ * Writes up to 64 bytes, or fewer if the requested size is smaller. The call
+ * stops after that one packet and does not attempt to submit additional
+ * packets. It does not wait for the IN FIFO to become available.
+ *
+ * The packet submission rules match usb_serial_write(): a short packet is
+ * submitted with WR_DONE, while a full 64-byte packet relies on hardware
+ * automatic flushing and may require another packet or a zero-length packet
+ * to complete the host transfer. The call returns zero when DTR is clear, the
+ * arguments are invalid, or the IN FIFO is busy.
+ *
+ * @param data Source bytes. May be null only when size is zero.
+ * @param size Number of bytes offered, from 1 through any size; at most 64
+ *     bytes are consumed.
+ * @return Number of bytes accepted by the IN FIFO, from zero through the
+ *     smaller of size and 64. Zero means no bytes were queued.
+ */
+size_t usb_serial_write_packet(const void *data, size_t size);
+
+/**
  * @brief Write a NUL-terminated string to the CDC-ACM serial port.
  *
  * The terminating NUL byte is not transmitted. Packetization, FIFO handling,

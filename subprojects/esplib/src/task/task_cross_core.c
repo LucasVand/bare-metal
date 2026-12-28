@@ -1,6 +1,6 @@
 #include "task_cross_core.h"
 #include "collections.h"
-#include "scheduler_hal.h"
+#include "critical.h"
 #include "sync.h"
 #include "task_int.h"
 #include <stdatomic.h>
@@ -58,10 +58,10 @@ void task_cross_core_init(void) {
 }
 #endif
 
-// Mask local interrupts so a nested caller cannot clear another access's
-// busy flag. Sequential consistency orders the LP claim against HP suspend.
-static bool inbox_lock(Inbox *box, bool *enabled) {
-  *enabled = scheduler_hal_irq_save_disable();
+// Local interrupts must be masked by the caller so a nested access cannot
+// clear another access's busy flag. Sequential consistency orders the LP
+// claim against HP suspend.
+static bool inbox_lock(Inbox *box) {
 #ifdef ESPLIB_LP_CORE
   atomic_store(&gate.lp_busy, 1);
 #endif
@@ -69,19 +69,17 @@ static bool inbox_lock(Inbox *box, bool *enabled) {
 #ifdef ESPLIB_LP_CORE
     atomic_store(&gate.lp_busy, 0);
 #endif
-    scheduler_hal_irq_restore(*enabled);
     return false;
   }
   spinlock_lock(&box->lock);
   return true;
 }
 
-static void inbox_unlock(Inbox *box, bool enabled) {
+static void inbox_unlock(Inbox *box) {
   spinlock_unlock(&box->lock);
 #ifdef ESPLIB_LP_CORE
   atomic_store(&gate.lp_busy, 0);
 #endif
-  scheduler_hal_irq_restore(enabled);
 }
 
 bool task_cross_core_send(TaskCommand command) {
@@ -94,23 +92,25 @@ bool task_cross_core_send(TaskCommand command) {
     return false;
   }
   Inbox *box = &inbox[REMOTE];
-  bool enabled;
-  if (!inbox_lock(box, &enabled)) {
-    return false;
+  bool ok = false;
+  CRITICAL_SECTION_START();
+  if (inbox_lock(box)) {
+    ok = queue_push(&box->queue, &command);
+    inbox_unlock(box);
   }
-  bool ok = queue_push(&box->queue, &command);
-  inbox_unlock(box, enabled);
+  CRITICAL_SECTION_END();
   return ok;
 }
 
 bool task_cross_core_receive(TaskCommand *out) {
   Inbox *box = &inbox[LOCAL];
-  bool enabled;
-  if (!inbox_lock(box, &enabled)) {
-    return false;
+  bool ok = false;
+  CRITICAL_SECTION_START();
+  if (inbox_lock(box)) {
+    ok = queue_pop(&box->queue, out);
+    inbox_unlock(box);
   }
-  bool ok = queue_pop(&box->queue, out);
-  inbox_unlock(box, enabled);
+  CRITICAL_SECTION_END();
   return ok;
 }
 

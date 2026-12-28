@@ -1,5 +1,6 @@
 #include "cores/lp_core.h"
 #include "cores/lp_hal.h"
+#include "critical.h"
 #include "heap_int.h"
 #include "lp_core_int.h"
 #include "mem.h"
@@ -51,7 +52,7 @@ __attribute__((used, noreturn)) static void lp_start_c(void) {
 }
 
 bool lp_core_sleep(void) {
-  bool enabled = scheduler_hal_irq_save_disable();
+  CRITICAL_SECTION_START();
   uint16_t sources = pmu_hal_lp_wakeup_sources();
   pmu_hal_lp_set_wakeup_sources(sources | PMU_LP_WAKE_HP);
   pmu_hal_lp_sleep_configure(true, false);
@@ -78,13 +79,13 @@ bool lp_core_sleep(void) {
     lp_core_stop();
   }
   lp_control_set_ack(LP_ACK_READY);
-  scheduler_hal_irq_restore(enabled);
+  CRITICAL_SECTION_END();
   return true;
 }
 
 // A task may shut down even when HP is asleep. Only touch LP resources here.
 _Noreturn void lp_core_stop(void) {
-  scheduler_hal_irq_save_disable();
+  CRITICAL_SECTION_START();
   pmu_hal_lp_set_wakeup_sources(0);
   pmu_hal_lp_sleep_configure(true, true);
   rtc_timer_disable(RTC_TIMER_LP);
@@ -97,4 +98,5 @@ _Noreturn void lp_core_stop(void) {
   for (;;) {
     scheduler_hal_idle();
   }
+  CRITICAL_SECTION_END();
 }

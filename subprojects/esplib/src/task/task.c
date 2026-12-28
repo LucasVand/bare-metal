@@ -2,6 +2,7 @@
 #include "heap.h"
 #include "task.h"
 #include "collections.h"
+#include "critical.h"
 #include "scheduler_hal.h"
 #include "task_int.h"
 #include "task_cross_core.h"
@@ -46,16 +47,18 @@ Task *task_int_unregister(TaskHandle handle) {
 }
 
 bool task_is_valid(TaskHandle handle) {
-  bool enabled = scheduler_hal_irq_save_disable();
-  bool valid = task_int_lookup(handle) != NULL;
-  scheduler_hal_irq_restore(enabled);
+  bool valid;
+  CRITICAL_SECTION_START();
+  valid = task_int_lookup(handle) != NULL;
+  CRITICAL_SECTION_END();
   return valid;
 }
 
 size_t task_count() {
-  bool enabled = scheduler_hal_irq_save_disable();
-  size_t count = task_int_count;
-  scheduler_hal_irq_restore(enabled);
+  size_t count;
+  CRITICAL_SECTION_START();
+  count = task_int_count;
+  CRITICAL_SECTION_END();
   return count;
 }
 
@@ -135,13 +138,13 @@ void task_int_register_handle(Task *t, TaskHandle handle) {
 
 TaskHandle task_create(void (*entry)(void *), void *args, size_t priority) {
   Task *t = task_int_create(entry, args, priority);
-  bool enabled = scheduler_hal_irq_save_disable();
   TaskHandle handle = TASK_HANDLE_INVALID;
+  CRITICAL_SECTION_START();
   if (t && task_int_register(t)) {
     handle = t->handle;
     task_int_ready_queue_push(t);
   }
-  scheduler_hal_irq_restore(enabled);
+  CRITICAL_SECTION_END();
   return handle;
 }
 
@@ -153,8 +156,8 @@ static TaskHandle create_on_core(TaskHandle target, void (*entry)(void *),
 
   // Share the creator's ID sequence with local tasks. Commit the ID only
   // after enqueue succeeds, while local interrupts are still masked.
-  bool enabled = scheduler_hal_irq_save_disable();
   TaskHandle handle = TASK_HANDLE_INVALID;
+  CRITICAL_SECTION_START();
   if (next_task_id <= TASK_HANDLE_ID_MASK) {
     TaskCommand cmd = {
         .type = TASK_CMD_CREATE,
@@ -169,7 +172,7 @@ static TaskHandle create_on_core(TaskHandle target, void (*entry)(void *),
       next_task_id++;
     }
   }
-  scheduler_hal_irq_restore(enabled);
+  CRITICAL_SECTION_END();
   return handle;
 }
 

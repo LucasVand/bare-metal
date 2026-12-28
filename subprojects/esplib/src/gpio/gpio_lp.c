@@ -1,6 +1,6 @@
+#include "critical.h"
 #include "gpio/gpio_hal.h"
 #include "gpio_lp.h"
-#include "interrupt/interrupt_hal.h"
 
 static bool lp_pins_valid(GpioPinMask pins) {
   return pins && !(pins & ~GPIO_HAL_LP_PIN_MASK);
@@ -38,7 +38,7 @@ bool gpio_lp_configure(const GpioConfig *config) {
                  .drive = config->drive},
   };
 
-  bool enabled = interrupt_global_save_disable();
+  CRITICAL_SECTION_START();
   gpio_hal_lp_clock_enable(true);
   gpio_hal_lp_output_enable(pins, false);
   if (output) {
@@ -71,7 +71,7 @@ bool gpio_lp_configure(const GpioConfig *config) {
                                                 });
     }
   }
-  interrupt_global_restore(enabled);
+  CRITICAL_SECTION_END();
   return true;
 }
 
@@ -95,7 +95,7 @@ bool gpio_lp_toggle_level(GpioPinMask pin_mask) {
   if (!lp_pins_valid(pin_mask)) {
     return false;
   }
-  bool enabled = interrupt_global_save_disable();
+  CRITICAL_SECTION_START();
   uint32_t high = gpio_hal_lp_read_output_latch() & pin_mask;
   if (high) {
     gpio_hal_lp_write(high, false);
@@ -103,7 +103,7 @@ bool gpio_lp_toggle_level(GpioPinMask pin_mask) {
   if (high != pin_mask) {
     gpio_hal_lp_write(pin_mask ^ high, true);
   }
-  interrupt_global_restore(enabled);
+  CRITICAL_SECTION_END();
   return true;
 }
 

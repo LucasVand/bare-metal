@@ -1,7 +1,7 @@
 #pragma once
 
 #include "cores/hp_hal.h"
-#include "interrupt.h"
+#include "critical.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -559,14 +559,16 @@ static inline void systimer_unit_load(uint32_t unit, uint64_t value) {
 static inline uint64_t systimer_unit_read(uint32_t unit) {
   if (unit >= SYSTIMER_UNITS) return 0;
 
-  bool enabled = interrupt_global_save_disable();
+  uint32_t hi;
+  uint32_t lo;
+  CRITICAL_SECTION_START();
   SYSTIMER->unit_op[unit].val = 1u << 30; /* UPDATE (WT) */
   while (!(SYSTIMER->unit_op[unit].val & (1u << 29))) {
     /* VALUE_VALID — synchronization to the APB domain finished */
   }
-  uint32_t hi = SYSTIMER->unit_value[unit].hi.val;
-  uint32_t lo = SYSTIMER->unit_value[unit].lo;
-  interrupt_global_restore(enabled);
+  hi = SYSTIMER->unit_value[unit].hi.val;
+  lo = SYSTIMER->unit_value[unit].lo;
+  CRITICAL_SECTION_END();
 
   return SYSTIMER_VALUE(hi, lo);
 }

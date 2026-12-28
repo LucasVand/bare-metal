@@ -1,13 +1,19 @@
+#include "usb_serial_console.h"
 #include "collections.h"
-#include "simulator.h"
+#include "critical.h"
+#include "interrupt.h"
+#include "interrupt/interrupt_hal.h"
 #include "stdio.h"
+#include "task.h"
 #include "usb_serial.h"
+#include "usb_serial_console_int.h"
 #include "usb_serial_jtag/usb_serial_jtag_hal.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 #define USB_CONSOLE_RING_SIZE 4096
+#define USB_CONSOLE_PACKET_SIZE (USB_SERIAL_JTAG_PACKET_SIZE - 1u)
 
 static uint8_t usb_serial_console_ring_storage[USB_CONSOLE_RING_SIZE];
 static RingBuffer usb_serial_console_ring = {
@@ -15,67 +21,78 @@ static RingBuffer usb_serial_console_ring = {
     .backing_size = sizeof(usb_serial_console_ring_storage),
     .element_size = 1,
 };
-static bool host_handshake_done;
 
-bool usb_serial_console_host_ready(void) {
-  return host_handshake_done || is_simulator();
-}
-
-// Read any available host input looking for the handshake newline without
-// waiting. Returns true when the host is ready for output.
-static bool poll_host_handshake(void) {
-  if (usb_serial_console_host_ready()) {
-    return true;
-  }
-
-  uint8_t byte;
-  while (usb_serial_console_read(&byte, 1) == 1) {
-    if (byte == '\n') {
-      host_handshake_done = true;
-      return true;
-    }
-  }
-  return false;
-}
-
-void usb_serial_console_wait_host(void) {
-  while (!poll_host_handshake()) {
+static void usb_serial_console_isr_set(bool enabled) {
+  UsbSerialJtagIntEnaReg in = (UsbSerialJtagIntEnaReg){
+      .bits.serial_in_empty = 1,
+  };
+  if (enabled) {
+    usb_serial_jtag_interrupt_enable(in.val);
+  } else {
+    usb_serial_jtag_interrupt_disable(in.val);
   }
 }
+static bool usb_serial_console_isr_enabled() {
+  return ((UsbSerialJtagIntEnaReg)usb_serial_jtag_interrupt_enabled())
+             .bits.serial_in_empty == 1;
+}
 
-// Keep every CDC-ACM packet below the 64-byte endpoint maximum. A full
-// 64-byte packet leaves the USB transfer open until another packet or a
-// zero-length packet arrives, so the host can withhold already-sent data.
-#define USB_CONSOLE_PACKET_SIZE (USB_SERIAL_JTAG_PACKET_SIZE - 1u)
+static void usb_serial_console_isr(void *arg);
+
+bool usb_serial_console_start(void) {
+  return irq_register_isr(
+      &(IRQConfigIsr){.isr = usb_serial_console_isr,
+                      .trigger = INTERRUPT_LEVEL,
+                      .source = INTERRUPT_SOURCE_USB_SERIAL_JTAG,
+                      .irq_priority = 1,
+                      .line = 2,
+                      .arg = NULL});
+}
+
+static char isr_buffer[64];
+static bool usb_serial_console_transfer() {
+  size_t bytes = ring_buffer_byte_peek(&usb_serial_console_ring, isr_buffer,
+                                       USB_CONSOLE_PACKET_SIZE);
+
+  size_t queued = usb_serial_write_packet(isr_buffer, bytes);
+  ring_buffer_byte_read(&usb_serial_console_ring, NULL, queued);
+  return queued;
+}
+
+static void usb_serial_console_isr(void *arg) {
+  UsbSerialJtagIntReg in = (UsbSerialJtagIntReg){
+      .bits.serial_in_empty = 1,
+  };
+  usb_serial_jtag_interrupt_clear(in.val);
+
+  usb_serial_console_transfer();
+
+  if (ring_buffer_empty(&usb_serial_console_ring)) {
+    usb_serial_console_isr_set(false);
+  }
+}
 
 void usb_serial_console_flush(void) {
-  if (!poll_host_handshake()) {
+  CRITICAL_SECTION_START();
+
+  // if isr is set it will flush when its ready
+  if (usb_serial_console_isr_enabled()) {
+    CRITICAL_SECTION_END();
     return;
   }
-
-  uint8_t buffer[USB_CONSOLE_PACKET_SIZE];
-
-  for (;;) {
-    size_t count =
-        ring_buffer_byte_peek(&usb_serial_console_ring, buffer, sizeof(buffer));
-    if (count == 0) {
-      break;
-    }
-
-    size_t sent = usb_serial_write(buffer, count);
-    if (sent == 0) {
-      break;
-    }
-
-    /* Discard only the bytes that USB accepted. */
-    ring_buffer_byte_read(&usb_serial_console_ring, buffer, sent);
+  // else we need to send the first packet and enable the interrupt
+  usb_serial_console_transfer();
+  if (!usb_serial_console_empty()) {
+    usb_serial_console_isr_set(true);
   }
+
+  CRITICAL_SECTION_END();
 }
 
 void usb_serial_console_flush_blocking(void) {
-  usb_serial_console_wait_host();
+  usb_serial_console_flush();
   while (!usb_serial_console_empty()) {
-    usb_serial_console_flush();
+    task_delay_ms(10);
   }
 }
 
@@ -87,29 +104,30 @@ size_t usb_serial_console_write(const char *data, size_t len) {
   /* Retain the newest bytes when the host is not ready. Older queued bytes are
      overwritten rather than stalling the caller. Bytes stay queued until
      usb_serial_console_flush() submits them. */
-  return ring_buffer_byte_overwrite(&usb_serial_console_ring, data, len);
+  return CRITICAL_FUNCTION(
+      ring_buffer_byte_overwrite(&usb_serial_console_ring, data, len));
 }
 
 size_t usb_serial_console_read(void *data, size_t len) {
-  return usb_serial_read(data, len);
+  return CRITICAL_FUNCTION(usb_serial_read(data, len));
 }
 
 size_t usb_serial_console_size(void) {
-  return ring_buffer_size(&usb_serial_console_ring);
+  return CRITICAL_FUNCTION(ring_buffer_size(&usb_serial_console_ring));
 }
 
 size_t usb_serial_console_capacity(void) {
-  return ring_buffer_capacity(&usb_serial_console_ring);
+  return CRITICAL_FUNCTION(ring_buffer_capacity(&usb_serial_console_ring));
 }
 
 bool usb_serial_console_empty(void) {
-  return ring_buffer_empty(&usb_serial_console_ring);
+  return CRITICAL_FUNCTION(ring_buffer_empty(&usb_serial_console_ring));
 }
 
 bool usb_serial_console_full(void) {
-  return ring_buffer_full(&usb_serial_console_ring);
+  return CRITICAL_FUNCTION(ring_buffer_full(&usb_serial_console_ring));
 }
 
 void usb_serial_console_clear(void) {
-  ring_buffer_clear(&usb_serial_console_ring);
+  CRITICAL_SECTION_RUN(ring_buffer_clear(&usb_serial_console_ring));
 }

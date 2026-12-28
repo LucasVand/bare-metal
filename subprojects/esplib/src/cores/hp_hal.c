@@ -1,6 +1,20 @@
 #include "cores/hp_hal.h"
 #include "systimer.h"
 
+void hp_hal_set_clock_source_xtal_for_sleep(void) {
+  HpPcrCpuFreqConfReg cpu = {.val = HP_PCR->cpu_freq_conf.val};
+  cpu.bits.cpu_ls_div_num = 0;
+  HP_PCR->cpu_freq_conf.val = cpu.val;
+
+  HpPcrAhbFreqConfReg ahb = {.val = HP_PCR->ahb_freq_conf.val};
+  ahb.bits.ahb_ls_div_num = 0;
+  HP_PCR->ahb_freq_conf.val = ahb.val;
+
+  HpPcrSysclkConfReg clock = {.val = HP_PCR->sysclk_conf.val};
+  clock.bits.soc_clk_sel = 0;
+  HP_PCR->sysclk_conf.val = clock.val;
+}
+
 void hp_hal_set_clock_source_bbpll(void) {
   pmu_hal_hp_bbpll_start();
 

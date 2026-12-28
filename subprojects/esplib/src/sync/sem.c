@@ -1,7 +1,7 @@
 
 
 #include "collections.h"
-#include "interrupt.h"
+#include "critical.h"
 #include "sync.h"
 #include "task.h"
 #include "task_int.h"
@@ -22,48 +22,39 @@ bool sem_take(Semaphore *sem) {
   return sem_take_timeout(sem, TASK_WAIT_FOREVER);
 }
 bool sem_take_timeout(Semaphore *sem, uint64_t timeout_ticks) {
-  bool enabled = interrupt_global_save_disable();
+  bool taken = true;
+  CRITICAL_SECTION_START();
 
   if (sem->counter > 0) {
     sem->counter -= 1;
-    interrupt_global_restore(enabled);
-
-    return true;
-  }
-
-  if (timeout_ticks == 0) {
-    interrupt_global_restore(enabled);
-
-    return false;
-  }
-
-  Task *current_task = task_int_current;
-
-  current_task->status = WAITING;
-  dll_push_sorted(&sem->waiting_queue, &current_task->event_link,
-                  task_cmp_event_link);
-
-  if (timeout_ticks == TASK_WAIT_FOREVER) {
-    task_yield();
+  } else if (timeout_ticks == 0) {
+    taken = false;
   } else {
-    task_delay(timeout_ticks);
+    Task *current_task = task_int_current;
+
+    current_task->status = WAITING;
+    dll_push_sorted(&sem->waiting_queue, &current_task->event_link,
+                    task_cmp_event_link);
+
+    if (timeout_ticks == TASK_WAIT_FOREVER) {
+      task_yield();
+    } else {
+      task_delay(timeout_ticks);
+    }
+
+    dll_remove(&current_task->link);
+    taken = !current_task->wait_timed_out;
   }
 
-  dll_remove(&current_task->link);
-
-  interrupt_global_restore(enabled);
-
-  if (current_task->wait_timed_out) {
-    return false;
-  }
-
-  return true;
+  CRITICAL_SECTION_END();
+  return taken;
 }
 static Task *sem_next_task(Semaphore *sem) {
   return dll_pop_Task_event_link(&sem->waiting_queue);
 }
 bool sem_give(Semaphore *sem) {
-  bool enabled = interrupt_global_save_disable();
+  bool given = false;
+  CRITICAL_SECTION_START();
 
   if (!dll_is_empty(&sem->waiting_queue)) {
     Task *next = sem_next_task(sem);
@@ -73,17 +64,12 @@ bool sem_give(Semaphore *sem) {
 
     dll_remove(&next->link);
     task_int_ready_queue_push(next);
-
-    interrupt_global_restore(enabled);
-    return true;
-  }
-
-  if (sem->counter < sem->max) {
+    given = true;
+  } else if (sem->counter < sem->max) {
     sem->counter += 1;
-    interrupt_global_restore(enabled);
-    return true;
+    given = true;
   }
 
-  interrupt_global_restore(enabled);
-  return false;
+  CRITICAL_SECTION_END();
+  return given;
 }

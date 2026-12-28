@@ -1,5 +1,5 @@
+#include "critical.h"
 #include "sync.h"
-#include "interrupt/interrupt_hal.h"
 #include "task_int.h"
 
 struct event_group_waiter {
@@ -25,7 +25,7 @@ void event_group_new(EventGroup *group, EventBits initial_bits) {
 }
 
 void event_group_set(EventGroup *group, EventBits mask) {
-  bool enabled = interrupt_global_save_disable();
+  CRITICAL_SECTION_START();
   group->bits |= mask;
 
   EventBits bits_to_clear = 0;
@@ -55,19 +55,20 @@ void event_group_set(EventGroup *group, EventBits mask) {
 
   // Every eligible waiter matches against the same bits for this update.
   group->bits &= ~bits_to_clear;
-  interrupt_global_restore(enabled);
+  CRITICAL_SECTION_END();
 }
 
 void event_group_clear(EventGroup *group, EventBits mask) {
-  bool enabled = interrupt_global_save_disable();
+  CRITICAL_SECTION_START();
   group->bits &= ~mask;
-  interrupt_global_restore(enabled);
+  CRITICAL_SECTION_END();
 }
 
 EventBits event_group_get(const EventGroup *group) {
-  bool enabled = interrupt_global_save_disable();
-  EventBits bits = group->bits;
-  interrupt_global_restore(enabled);
+  EventBits bits;
+  CRITICAL_SECTION_START();
+  bits = group->bits;
+  CRITICAL_SECTION_END();
   return bits;
 }
 
@@ -78,35 +79,36 @@ static EventBits event_group_wait(EventGroup *group, EventBits mask,
     return 0;
   }
 
-  bool enabled = interrupt_global_save_disable();
+  EventBits result;
+  CRITICAL_SECTION_START();
   EventBits matched = event_group_match(group->bits, mask, wait_all);
   if (matched != 0 || timeout_ticks == 0) {
     if (clear_on_exit) {
       group->bits &= ~matched;
     }
-    interrupt_global_restore(enabled);
-    return matched;
-  }
-
-  Task *task = task_int_current;
-  struct event_group_waiter waiter = {
-      .mask = mask,
-      .wait_all = wait_all,
-      .clear_on_exit = clear_on_exit,
-  };
-  task->event_group_waiter = &waiter;
-  // The scheduler removes event_link on timeout or cancellation.
-  dll_push(&group->waiting_queue, &task->event_link);
-  if (timeout_ticks == TASK_WAIT_FOREVER) {
-    task->status = WAITING;
-    task_yield();
+    result = matched;
   } else {
-    task_delay(timeout_ticks);
-  }
+    Task *task = task_int_current;
+    struct event_group_waiter waiter = {
+        .mask = mask,
+        .wait_all = wait_all,
+        .clear_on_exit = clear_on_exit,
+    };
+    task->event_group_waiter = &waiter;
+    // The scheduler removes event_link on timeout or cancellation.
+    dll_push(&group->waiting_queue, &task->event_link);
+    if (timeout_ticks == TASK_WAIT_FOREVER) {
+      task->status = WAITING;
+      task_yield();
+    } else {
+      task_delay(timeout_ticks);
+    }
 
-  task->event_group_waiter = NULL;
-  interrupt_global_restore(enabled);
-  return waiter.matched;
+    task->event_group_waiter = NULL;
+    result = waiter.matched;
+  }
+  CRITICAL_SECTION_END();
+  return result;
 }
 
 EventBits event_group_wait_all(EventGroup *group, EventBits mask,

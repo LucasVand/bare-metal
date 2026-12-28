@@ -1,5 +1,6 @@
 
 #include "collections.h"
+#include "critical.h"
 #include "scheduler_hal.h"
 #include "task.h"
 #include "task_int.h"
@@ -51,7 +52,7 @@ static void schedule_next_alarm(void) {
 }
 
 void task_delay_absolute(uint64_t wake_up) {
-  bool enabled = scheduler_hal_irq_save_disable();
+  CRITICAL_SECTION_START();
 
   Task *task_current = task_int_current;
   task_current->wake_up = wake_up;
@@ -61,7 +62,7 @@ void task_delay_absolute(uint64_t wake_up) {
   schedule_next_alarm();
 
   task_yield();
-  scheduler_hal_irq_restore(enabled);
+  CRITICAL_SECTION_END();
 }
 void task_delay(uint64_t ticks) {
   task_delay_absolute(ticks + scheduler_hal_now());

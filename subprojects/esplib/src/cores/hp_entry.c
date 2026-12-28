@@ -4,12 +4,14 @@
 #include "hp_core_int.h"
 #include "interrupt_int.h"
 #include "lp_core_int.h"
+#include "scheduler_hal.h"
 #include "stdio.h"
 #include "sys_start.h"
 #include "systimer.h"
 #include "task_cross_core.h"
 #include "task_int.h"
 #include "timg.h"
+#include "usb_serial_console_int.h"
 #include "wakeup_int.h"
 #include <stddef.h>
 
@@ -35,6 +37,9 @@ __attribute__((used, noreturn)) static void hp_start_c(void) {
 
   systimer_init();
   interrupt_start();
+  if (!usb_serial_console_start()) {
+    PRINTLN("(FATAL) Unable to start USB console interrupt");
+  }
   heap_start();
   task_cross_core_init();
   hp_core_init();
@@ -62,13 +67,11 @@ __attribute__((used, noreturn)) static void hp_start_c(void) {
   interrupt_global_enable();
   if (handle == TASK_HANDLE_INVALID) {
     PRINTLN("(FATAL) Unable to create main task");
-  } else {
-    PRINTLN("Starting scheduler");
-    scheduler_entry();
+    for (;;) {
+      scheduler_hal_idle();
+    }
   }
 
-  PRINTLN("All tasks completed");
-  while (1) {
-    asm volatile("nop");
-  }
+  PRINTLN("Starting scheduler");
+  scheduler_entry();
 }

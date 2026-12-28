@@ -1,7 +1,7 @@
+#include "critical.h"
 #include "gpio/gpio_hal.h"
 #include "gpio_regs.h"
 #include "pmu_hal.h"
-#include "interrupt/interrupt_hal.h"
 
 enum {
   GPIO_MATRIX_SIGNAL_COUNT = 128,
@@ -11,10 +11,10 @@ enum {
 };
 
 static void update_bits(uintptr_t address, uint32_t mask, uint32_t value) {
-  bool enabled = interrupt_global_save_disable();
+  CRITICAL_SECTION_START();
   uint32_t old = GPIO_MMIO(address);
   GPIO_MMIO(address) = (old & ~mask) | (value & mask);
-  interrupt_global_restore(enabled);
+  CRITICAL_SECTION_END();
 }
 
 static void enable_bits(uintptr_t address, uint32_t mask, bool enable) {

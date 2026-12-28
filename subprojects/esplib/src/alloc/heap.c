@@ -1,7 +1,7 @@
 #include "alloc.h"
+#include "critical.h"
 #include "heap.h"
 #include "heap_int.h"
-#include "interrupt/interrupt_hal.h"
 #include <stddef.h>
 #include <stdint.h>
 extern uint8_t __heap_start[];
@@ -15,16 +15,18 @@ bool heap_start(void) {
 }
 
 static void *heap_int_alloc(void *allocator, size_t size) {
-  bool enabled = interrupt_global_save_disable();
-  void *p = ff_alloc(allocator, size);
-  interrupt_global_restore(enabled);
+  void *p;
+  CRITICAL_SECTION_START();
+  p = ff_alloc(allocator, size);
+  CRITICAL_SECTION_END();
   return p;
 }
 
 static bool heap_int_free(void *allocator, void *ptr) {
-  bool enabled = interrupt_global_save_disable();
-  bool freed = ff_free(allocator, ptr);
-  interrupt_global_restore(enabled);
+  bool freed;
+  CRITICAL_SECTION_START();
+  freed = ff_free(allocator, ptr);
+  CRITICAL_SECTION_END();
   return freed;
 }
 void *heap_alloc(size_t size) { return heap_int_alloc(&heap, size); }

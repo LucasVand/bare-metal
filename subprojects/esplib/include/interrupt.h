@@ -2,13 +2,23 @@
  * @file interrupt.h
  * @brief Handle peripheral interrupts on the calling core.
  *
- * Register the worker before enabling the peripheral interrupt. Each event
- * first calls IRQConfig::ack in interrupt context. IRQConfig::handler runs
- * later as a task on the same core, subject to normal task scheduling.
+ * Two registration models are available:
  *
- * Multiple interrupts can produce a single pending handler call. If every
- * event matters, capture the data in ack using an interrupt-safe buffer and
- * drain it in handler. Synchronize any state shared by the two callbacks.
+ * - irq_register() installs a deferred worker. Each event calls
+ *   IRQConfig::ack in interrupt context and then runs IRQConfig::handler later
+ *   as a task on the same core. This is useful when processing can block or
+ *   needs normal task scheduling.
+ * - irq_register_isr() installs a lightweight interrupt handler that runs
+ *   directly in interrupt context. It allocates no task, stack, semaphore or
+ *   heap memory, so it is suitable for quick lightweight tasks that do not
+ * require a heavy task context
+ *
+ * Register the callback before enabling the peripheral interrupt. With a
+ * deferred worker, multiple interrupts can produce a single pending handler
+ * call. If every event matters, capture the data in ack using an
+ * interrupt-safe buffer and drain it in handler. Synchronize any state shared
+ * by the two callbacks. A lightweight ISR runs for every event but must still
+ * be short: never block, sleep, yield or call a context that may block.
  */
 #pragma once
 
@@ -78,7 +88,8 @@ typedef struct {
   /** HP hardware interrupt priority, 1 through 15. LP ignores this field. */
   size_t irq_priority;
 
-  /** HP accepts INTERRUPT_LEVEL or INTERRUPT_EDGE. LP requires INTERRUPT_LEVEL. */
+  /** HP accepts INTERRUPT_LEVEL or INTERRUPT_EDGE. LP requires INTERRUPT_LEVEL.
+   */
   interrupt_trigger_t trigger;
 
   /**
@@ -100,6 +111,43 @@ typedef struct {
 } IRQConfig;
 
 /**
+ * @brief Settings for one lightweight interrupt handler.
+ *
+ * The isr callback runs directly in interrupt context. For an edge-triggered
+ * CPU line the HAL acknowledges the edge latch after isr returns. A level
+ * source must be acknowledged in the peripheral inside isr before returning.
+ */
+typedef struct {
+  /**
+   * Peripheral interrupt to handle. HP requires an unrouted source.
+   * LP accepts INTERRUPT_SOURCE_GPIO (LP GPIO), INTERRUPT_SOURCE_LP_I2C,
+   * INTERRUPT_SOURCE_LP_UART and INTERRUPT_SOURCE_PMU.
+   */
+  interrupt_source_t source;
+
+  /** HP CPU interrupt line, 2 through 31. LP ignores this field. */
+  uint32_t line;
+
+  /** HP hardware interrupt priority, 1 through 15. LP ignores this field. */
+  size_t irq_priority;
+
+  /** HP accepts INTERRUPT_LEVEL or INTERRUPT_EDGE. LP requires INTERRUPT_LEVEL.
+   */
+  interrupt_trigger_t trigger;
+
+  /**
+   * Required callback invoked directly in interrupt context. Capture or copy
+   * transient device data, clear the peripheral condition and return. Never
+   * block, sleep, yield, allocate memory or call task-blocking APIs.
+   */
+  void (*isr)(void *);
+
+  /** Optional pointer passed to isr. Its target must stay valid. */
+  void *arg;
+
+} IRQConfigIsr;
+
+/**
  * @brief Register a persistent interrupt worker on the calling core.
  *
  * Call from a task during setup. Each successful registration consumes a
@@ -118,19 +166,40 @@ typedef struct {
 bool irq_register(IRQConfig *config);
 
 /**
- * @brief Remove an idle worker on the calling core without waiting.
+ * @brief Register a lightweight interrupt handler directly in interrupt
+ * context.
+ *
+ * Call from a task during setup. Registration reserves the HP line and source
+ * route but allocates no heap object, task or stack. Release it with
+ * irq_unregister().
+ *
+ * @param[in] config Settings to copy. The structure may be local to the
+ *            caller. The object referenced by arg remains caller-owned.
+ * @return true when the handler is installed. Returns false for a null config,
+ *         missing isr, unsupported settings, or an occupied line or source.
+ *
+ * @note On success, enable the interrupt at the peripheral separately.
+ *       The isr runs directly in interrupt context and must follow the rules
+ *       in IRQIsrConfig::isr. On failure, leave the interrupt disabled.
+ */
+bool irq_register_isr(IRQConfigIsr *config);
+
+/**
+ * @brief Remove an idle worker or lightweight ISR on the calling core.
  *
  * Disable and clear the interrupt at the peripheral first. Call from task
- * context. If the worker is busy, let it finish and retry. Keep its callback
- * argument valid until unregistration succeeds.
+ * context. If a deferred worker is busy, let it finish and retry. Keep its
+ * callback argument valid until unregistration succeeds.
  *
- * @param source Peripheral source originally passed to irq_register().
- * @return true if removed. Returns false for an unknown source or a worker
- *         with an active callback or queued work. Failure leaves the
+ * @param source Peripheral source originally passed to irq_register() or
+ *     irq_register_isr().
+ * @return true if removed. Returns false for an unknown source or a deferred
+ *         worker with an active callback or queued work. Failure leaves the
  *         registration intact.
  *
- * The source can be registered again immediately. The scheduler reclaims
- * the cancelled task and its stack on a later context switch.
+ * The source can be registered again immediately. For a deferred worker the
+ * scheduler reclaims the cancelled task and its stack on a later context
+ * switch.
  *
  * @code{.c}
  * systimer_int_disable(SYSTIMER_INT_TARGET1);

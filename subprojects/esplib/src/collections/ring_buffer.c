@@ -59,6 +59,9 @@ bool ring_buffer_overwrite(RingBuffer *rb, const void *element) {
 }
 
 bool ring_buffer_pop(RingBuffer *rb, void *out) {
+  if (!rb) {
+    return false;
+  }
   return ring_buffer_byte_read(rb, out, rb->element_size) == rb->element_size;
 }
 
@@ -169,7 +172,7 @@ size_t ring_buffer_byte_overwrite(RingBuffer *rb, const void *data,
 }
 
 size_t ring_buffer_byte_read(RingBuffer *rb, void *data, size_t len) {
-  if (!rb || !rb->element_size || (len != 0 && !data)) {
+  if (!rb || !rb->element_size) {
     return 0;
   }
   if (len % rb->element_size != 0) {
@@ -190,14 +193,16 @@ size_t ring_buffer_byte_read(RingBuffer *rb, void *data, size_t len) {
     return 0;
   }
 
-  size_t first_bytes = (capacity - rb->tail) * rb->element_size;
-  if (first_bytes > bytes) {
-    first_bytes = bytes;
-  }
-  memmove(data, (const uint8_t *)rb->backing + rb->tail * rb->element_size,
-          first_bytes);
-  if (bytes > first_bytes) {
-    memmove((uint8_t *)data + first_bytes, rb->backing, bytes - first_bytes);
+  if (data) {
+    size_t first_bytes = (capacity - rb->tail) * rb->element_size;
+    if (first_bytes > bytes) {
+      first_bytes = bytes;
+    }
+    memmove(data, (const uint8_t *)rb->backing + rb->tail * rb->element_size,
+            first_bytes);
+    if (bytes > first_bytes) {
+      memmove((uint8_t *)data + first_bytes, rb->backing, bytes - first_bytes);
+    }
   }
 
   rb->tail = (rb->tail + elements) % capacity;

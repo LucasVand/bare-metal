@@ -386,10 +386,11 @@ bool ring_buffer_push(RingBuffer *rb, const void *element);
 bool ring_buffer_overwrite(RingBuffer *rb, const void *element);
 
 /**
- * @brief Remove and copy the oldest value in O(1) time.
+ * @brief Remove the oldest value in O(1) time, optionally discarding it.
  * @param rb Initialized ring buffer.
- * @param out Destination for one element.
- * @return true on success, or false for null arguments or an empty buffer.
+ * @param out Destination for one element. May be NULL to discard the value
+ *     without copying it.
+ * @return true on success, or false for a null ring buffer or an empty buffer.
  */
 bool ring_buffer_pop(RingBuffer *rb, void *out);
 
@@ -422,11 +423,16 @@ size_t ring_buffer_byte_write(RingBuffer *rb, const void *data, size_t len);
 size_t ring_buffer_byte_overwrite(RingBuffer *rb, const void *data, size_t len);
 
 /**
- * @brief Remove and copy bytes from a byte-sized ring buffer.
+ * @brief Remove bytes from a byte-sized ring buffer, optionally discarding
+ *     them.
  * @param rb Initialized ring buffer with element_size 1.
- * @param data Destination bytes. May be NULL when len is zero.
- * @param len Maximum number of bytes to remove.
- * @return Number of bytes actually removed.
+ * @param data Destination bytes. May be NULL to discard up to len bytes
+ *     without copying them. May also be NULL when len is zero.
+ * @param len Maximum number of bytes to remove; must be a multiple of the
+ *     buffer element size.
+ * @return Number of bytes actually removed, which may be less than len when
+ *     the buffer is partially full. Returns zero for invalid arguments or an
+ *     empty buffer.
  */
 size_t ring_buffer_byte_read(RingBuffer *rb, void *data, size_t len);
 

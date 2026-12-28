@@ -1,12 +1,11 @@
 #include "scheduler_hal.h"
 #include "task.h"
-#include "task_int.h"
 #include "task_cross_core.h"
+#include "task_int.h"
 #include <stdint.h>
 
 #ifndef ESPLIB_LP_CORE
 #include "hp_core_int.h"
-extern uint32_t *scheduler_entry_sp;
 #else
 #include "cores/lp_core.h"
 #include "lp_core_int.h"
@@ -53,16 +52,7 @@ uint32_t *scheduler_interrupt_next_task(void) {
   Task *next_task;
   task_wake_due();
   next_task = task_int_ready_queue_next();
-#ifndef ESPLIB_LP_CORE
-  if (!next_task && task_count() == 0) {
-    uint32_t *save = scheduler_entry_sp;
-    scheduler_entry_sp = NULL;
-    task_int_current = NULL;
 
-    return save;
-  }
-#endif
-  // LP must keep servicing the inbox even after lp_main returns.
   if (!next_task) {
     next_task = &idle_task;
   }

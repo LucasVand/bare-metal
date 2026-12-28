@@ -57,20 +57,6 @@ void scheduler_hal_set_alarm(uint64_t deadline);
 bool scheduler_hal_handle_irq(uint32_t line);
 
 /**
- * @brief Clear local machine interrupt delivery and save its previous state.
- * Other cores continue running.
- * @return Previous interrupt enable bit. Restore in reverse nesting order.
- */
-bool scheduler_hal_irq_save_disable(void);
-
-/**
- * @brief Restore the caller's local interrupt state.
- * @param enabled Value returned by the matching
- *     scheduler_hal_irq_save_disable().
- */
-void scheduler_hal_irq_restore(bool enabled);
-
-/**
  * @brief Prepare a new task to enter its function with its argument on the
  * first restore.
  * @param task Initialized task with an aligned stack top and space for the
